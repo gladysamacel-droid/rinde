@@ -4,6 +4,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 cargo test
 npx ctg build
+# Top up the admin's TUSD (the issuer is the SAC admin): pays the yield reserve that postDeploy funds
+TUSD0=$(node -e "const s=require('fs').readFileSync('caatinga.config.ts','utf8');console.log(s.match(/TUSD_SAC = \"(\w+)\"/)[1])")
+stellar contract invoke --id "$TUSD0" --source rinde-issuer --network testnet -- \
+  mint --to "$(stellar keys address rinde-admin)" --amount 3000000000000 >/dev/null
 npx ctg deploy --network testnet --source rinde-admin "$@"   # pass --force to redeploy
 npx ctg wire --network testnet --source rinde-admin
 TUSD=$(node -e "const s=require('fs').readFileSync('caatinga.config.ts','utf8');console.log(s.match(/TUSD_SAC = \"(\w+)\"/)[1])")

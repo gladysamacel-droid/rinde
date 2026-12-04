@@ -1,7 +1,9 @@
 # Rinde — your money earns until the day you pay
 
-**Savings in dollars that earn yield, installments that pay themselves on the due date, and cash-out
-to PIX in Brazil through Abroad.** Stellar assets + Soroban, deployed and operated with Caatinga.
+**Recurring PIX payments funded by dollar savings that earn until each due date.** The rent in
+Brazil, the school fee, the money for family: scheduled once, delivered as PIX through Abroad, paid
+from a dollar balance that keeps earning until the second it's needed. Stellar assets + Soroban,
+deployed and operated with Caatinga.
 
 Submission for the Caatinga / GrantFox bounty **Payments & Real-World Assets** ([brief](docs/bounty-payments-rwa.md)).
 Testnet only — no real funds.
@@ -12,21 +14,38 @@ Testnet only — no real funds.
 
 ## The problem
 
-In Latin America people set money aside for rent, school fees or sending to family. That money sits
-idle until the due date, it's easy to miss a payment, and when a month is short the payment just
-fails. Families split between Colombia/Venezuela and Brazil also need the money to land as reais.
+Millions of Venezuelans, Colombians and Bolivians live in or send money to Brazil, and many people
+in the region keep savings in dollars to escape inflation. Their recurring obligations — rent, school,
+family support — are in **reais, over PIX**. Today that means: hold dollars, remember every month,
+convert at whatever rate that day, send a PIX by hand. The money waiting for the due date earns
+nothing, and when a month is short the payment simply fails, with no record of a partial payment.
 
 ## What Rinde does
 
-1. **Save** a dollar stablecoin. Your balance earns ~12.76 % a year (the yield of tokenized Brazilian
-   Treasury debt), visible to the 7th decimal.
-2. **Schedule installments** to anyone: amount, frequency, count. Your savings are **not locked**:
-   they keep earning until each due date.
+1. **Save** a dollar stablecoin. Your balance earns ~4.5 % a year (the yield of a tokenized US
+   Treasury bill — simulated on testnet, see below), visible to the 7th decimal.
+2. **Schedule installments to a PIX key** (or to any Stellar account): amount, frequency, count.
+   Your savings are **not locked**: they keep earning until each due date. The PIX key is never put
+   on-chain — the plan stores only `pix:<sha256(key)>`, signed by the payer.
 3. On the due date, a keeper (or the payee, or anyone) calls `collect`. It pays from your savings.
    **If you don't have enough, it pays what it can and records the installment as Partial** — or
    Failed if there's nothing — and retries later for just the remainder. Late after a grace window.
-4. **Cash out to PIX** via Abroad: quote in BRL, withdraw from savings, send USDC with the order
-   memo, Abroad pays the PIX. If the bank rejects it, the money is refunded on-chain.
+4. Every amount the plan pays lands at the off-ramp and goes out as **PIX** (Abroad). A partial
+   installment becomes a partial PIX; a bank rejection is refunded on-chain to the payer.
+5. **Cash out anytime** to PIX: quote in BRL, withdraw from savings, send USDC with the order memo.
+
+## How it differs from what already exists (checked with Raven / Stellar ecosystem data)
+
+| Project | What it does | Gap Rinde fills |
+|---|---|---|
+| Yield2Pay (Stellar PULSO) | a company deposits; yield pays its subscriptions | B2B, pays from yield only; no fiat delivery, no partial-payment states |
+| PigFi (live) | dollar savings app for LATAM families | savings only; no scheduled payments |
+| TroqPay Private Yield (HackMeridian winner) | private B2B payments over DeFindex vault shares | B2B, no recurring schedule, no PIX out |
+| Pledge / Blendlord (HackMeridian) | rental deposits that earn yield | a deposit held in escrow, not recurring rent paid out |
+| Brazil's PIX Automático | recurring PIX debits | from a BRL bank account; no dollar savings, no yield |
+
+Rinde is the recurring **PIX** standing order funded from **yielding dollar savings**, with every
+partial or failed installment recorded on-chain.
 
 ## Architecture
 
@@ -42,7 +61,8 @@ flowchart LR
   F -- transfer --> SAC
   RU -- transfer --> USDC[(Circle USDC SAC)]
   K[Keeper cron · Worker] -- collect(id) every minute --> R
-  R -- installment --> P[Payee]
+  R -- installment --> P[Payee: Stellar account]
+  R -- installment --> A
   U -- payment + memo --> A[Abroad deposit<br/>testnet mirror]
   A -- PIX BRL --> B[(Bank · simulated)]
   A -. refund on failure .-> U
@@ -60,9 +80,9 @@ flowchart LR
 
 | Contract | ID |
 |---|---|
-| `rinde` (TUSD) | `CD7ASGSCR4PORDO2QHAFETQ6BMWNQRD57FUWRRUTRNX47LTAV5KMMXKH` |
-| `rinde_usdc` (Circle USDC) | `CDRHFY2RH73RODJAIB55XXMFMYIZYUS7MPGCI73PW7EXHGUYAXHIGFDF` |
-| `faucet` | `CDXRX2RH2XULK53BHD7TQGAP6DKAMVVZMKRCITNBQCOT3EQLXLBBITVL` |
+| `rinde` (TUSD) | `CCTHD73NIXQD74EUZZOKUIXLXOCGFM46MNU5GCZUBUQ5JNC7RGVCSKBM` |
+| `rinde_usdc` (Circle USDC) | `CDJRDR7HAESCIFXWYOQBMAHF5G7OXYKU3ASPZIR2F5HQT65YWTADE4KV` |
+| `faucet` | `CCRJ6V2HSFLXVB7BZCNGN22GWWPJ65SE3MTFGA7CBCBUQXBP7XZKQVPO` |
 | TUSD SAC (`TUSD:GABSOASP…FK72`) | `CDKXIVW2Y65ABOGHXKXRHNL3HAFWF7FQSS4PP33YWFDYSQBPDQ4N6B5N` |
 | Circle USDC SAC | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
 
@@ -89,6 +109,9 @@ npm run web                       # app on http://localhost:5175
 
 | Situation | What happens |
 |---|---|
+| PIX plan installment paid / partial | the off-ramp sees `total_paid` grow and sends that delta as PIX (partial PIX if partial) |
+| PIX plan, bank rejects the key | the delta is refunded on-chain to the payer |
+| Payee account without the asset's trustline | the app refuses to create the plan (it could never be paid) |
 | Installment due, savings short | `collect` pays what it can → **Partial** (`paid_cur` < `amount`), emits `partial` |
 | Installment due, savings empty | `collect` pays 0 → **Failed**, attempt counted, emits `failed` (no revert) |
 | Retry | pays only the remainder; receipt records how many attempts it took |

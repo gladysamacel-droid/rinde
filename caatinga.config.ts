@@ -13,17 +13,17 @@ export default defineConfig({
   project: "rinde",
   defaultNetwork: "testnet",
   contracts: {
-    // Savings + installment plans on TUSD. 12.76 % APY (TESOURO-like), 2-minute grace for the demo.
+    // Savings + installment plans on TUSD. 4.5 % APY (tokenized US T-bill-like), 2-minute grace for the demo.
     rinde: {
       path: "./contracts/rinde",
       wasm: wasm("rinde"),
-      deployArgs: { admin: ADMIN, token: TUSD_SAC, apy_bps: 1276, grace_secs: 120 },
+      deployArgs: { admin: ADMIN, token: TUSD_SAC, apy_bps: 450, grace_secs: 120 },
     },
     // Same WASM on Circle USDC: proves the contract settles any SAC asset.
     rinde_usdc: {
       path: "./contracts/rinde",
       wasm: wasm("rinde"),
-      deployArgs: { admin: ADMIN, token: CIRCLE_USDC, apy_bps: 1276, grace_secs: 120 },
+      deployArgs: { admin: ADMIN, token: CIRCLE_USDC, apy_bps: 450, grace_secs: 120 },
     },
     // 500 TUSD once per address.
     faucet: {

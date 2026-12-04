@@ -41,3 +41,14 @@ export const savePix = (addr: string, r: PixRecord) => {
   const all = loadPix(addr).filter((x) => x.id !== r.id);
   localStorage.setItem(K(addr), JSON.stringify([r, ...all].slice(0, 20)));
 };
+
+// ---- recurring PIX installments ----
+/** Off-ramp deposit account: a plan paying it, with memo "pix:<hash>", is a recurring PIX order. */
+export const PIX_DEPOSIT = "GDMEAUYLTD7EIK6EP4G2LYOYIYDP3EVUJUER3AUTGBH4ANULP6F7T3P7";
+export async function pixMemo(key: string) {
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key.trim().toLowerCase()));
+  return "pix:" + [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("").slice(0, 24);
+}
+export type PixPayout = { at: number; usd: number; brl: number; n: number; partial: boolean; status: string; e2e?: string; refund_tx?: string };
+export const registerPixPlan = (plan_id: number, pix_key: string) => call<{ ok: boolean }>("/pix-plan", { plan_id, pix_key });
+export const pixPlan = (id: number) => call<{ plan_id: number; pix_key: string; payouts: PixPayout[] }>(`/pix-plan/${id}`);

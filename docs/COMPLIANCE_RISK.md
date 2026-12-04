@@ -9,7 +9,7 @@ would have to be true — legally and technically — to run it for real.
 | Area | Testnet prototype | Production assumption |
 |---|---|---|
 | Dollar asset | `TUSD`, a classic asset we issue, via its SAC | Circle USDC (same contract already deployed on it: `rinde_usdc`) |
-| Yield | linear 12.76 % APY paid from an admin-funded reserve | a real yield source: tokenized sovereign debt (e.g. Etherfuse CETES/TESOURO) or a regulated money-market fund token, priced by an oracle |
+| Yield | linear 4.5 % APY (US T-bill-like) paid from an admin-funded reserve — **simulated** | a real yield source: tokenized sovereign debt (e.g. Etherfuse CETES/TESOURO) or a regulated money-market fund token, priced by an oracle |
 | Off-ramp | Abroad-compatible mirror on testnet | Abroad production API (`api.abroad.finance`) with an API key |
 | Keeper | one Cloudflare Worker key | several independent keepers; `collect` is permissionless so anyone can run one |
 
@@ -40,7 +40,10 @@ would have to be true — legally and technically — to run it for real.
 | **Payer can't cover an installment** | `collect` pays what it can and records **Partial**, or **Failed** if nothing. It never reverts, so the attempt is on-chain. Retries pay only the remainder. Past the grace window, `is_late` is true. |
 | **Funds stuck between legs of the PIX withdrawal** (withdrew from savings, payment to Abroad never sent) | The app keeps a local record in `withdrawn` stage and offers **Retry send** or **Back to savings**. The money is in the user's own wallet the whole time. |
 | **Bank rejects the PIX / wrong amount / quote expired** | The off-ramp moves to `PAYMENT_FAILED` / `WRONG_AMOUNT` and **refunds on-chain** (`REFUNDED`, with the refund tx), or `EXPIRED` if nothing was sent. |
-| **Payee has no trustline** for the asset | The SAC transfer fails and `collect` reverts, so the plan can't advance until the payee adds it. The app should check the payee's trustline at `create_plan` (not enforced on-chain, listed as follow-up). |
+| **Payee has no trustline** for the asset | The SAC transfer would fail and `collect` would revert forever. The app checks the payee's trustline before `create_plan` and refuses. Not enforced on-chain (a contract can't read classic trustlines cheaply). PIX plans don't have this problem: the payee is the off-ramp's account. |
+| **PIX key privacy** | The key never goes on-chain: the plan memo is `pix:` + first 24 hex of sha256(key), signed by the payer. The off-ramp accepts a key for a plan only if it hashes to that memo, so nobody can redirect someone else's plan. |
+| **Off-ramp misses a payout** | The off-ramp tracks each PIX plan's last seen `total_paid` and pays the difference, so it doesn't matter who called `collect` or how many collects happened between ticks. |
+| **Yield is simulated** | The reserve pays a fixed 4.5 %. Production: plug a real yield source (DeFindex/Blend vault shares, or a tokenized T-bill) — the contract's NAV becomes the vault's price. Until then the demo says "test money". |
 | **Reserve runs out** (yield owed > reserve) | `withdraw` fails with `InsufficientLiquidity` instead of paying from other users' principal. `collect` caps by liquidity. Production needs reserve monitoring and an oracle-priced real yield asset instead of a linear accrual. |
 | **Rounding** | Shares burned round **up**, shares minted round **down**, so the vault never pays out more than shares are worth. Tests cover full withdrawal after accrual. |
 | **Keeper fee drain** | A keeper skips plans whose payer has zero savings and a Failed last attempt. `collect` is permissionless, so a keeper outage only delays payments, it doesn't block them (the payee can collect). |
@@ -50,5 +53,5 @@ would have to be true — legally and technically — to run it for real.
 
 ## Out of scope for the prototype
 
-Multi-currency plans (pay in BRL / COP directly), oracle-priced yield, payee-side trustline check,
+Bre-B (Colombia) plans, oracle- or vault-priced yield (DeFindex / Blend),
 KYC, notifications (WhatsApp/email when an installment is partial), and a production off-ramp key.

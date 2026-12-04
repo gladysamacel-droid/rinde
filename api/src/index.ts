@@ -85,7 +85,74 @@ async function keep(env: Env) {
       done.push({ id, error: String(e).slice(0, 120) + (p?.last ? ` (last ${JSON.stringify(p.last)})` : "") });
     }
   }
-  return done;
+  const pix = await settlePixPlans(env, server, kp.publicKey());
+  return { collected: done, pix };
+}
+
+// ---------------- recurring PIX installments ----------------
+/*
+  A plan whose payee is the off-ramp deposit account and whose memo is "pix:<sha256(key)[0..24]>" is a
+  recurring PIX order. The payer signed create_plan with that memo, so the binding plan ⇄ PIX key is
+  authenticated on-chain without publishing the key (LGPD). Every time the plan's total_paid grows
+  (whoever called collect), the off-ramp pays that delta out as a PIX — partial installments give
+  partial PIX. If the bank rejects, the delta is refunded on-chain to the payer.
+*/
+type PixPayout = { at: number; usd: number; brl: number; n: number; partial: boolean; status: Status; e2e?: string; refund_tx?: string };
+type PixPlan = { id: number; key: string; seen: string; payouts: PixPayout[] };
+
+async function sha(s: string) {
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s.trim().toLowerCase()));
+  return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+async function registerPixPlan(req: Request, env: Env) {
+  const b = await req.json<any>().catch(() => ({}));
+  const id = Number(b.plan_id), key = String(b.pix_key ?? "").trim();
+  if (!Number.isInteger(id) || key.length < 3) return err("invalid_request", "plan_id and pix_key are required");
+  const server = new rpc.Server(env.RPC_URL);
+  const dep = Keypair.fromSecret(env.ABROAD_SECRET).publicKey();
+  let p: any;
+  try { p = await sim(server, "plan", [nativeToScVal(id, { type: "u32" })], dep); } catch { return err("invalid_request", "Unknown plan"); }
+  if (p.payee !== dep) return err("invalid_request", "Plan does not pay the PIX deposit account");
+  if (p.memo !== "pix:" + (await sha(key)).slice(0, 24)) return err("invalid_request", "PIX key does not match the hash the payer signed");
+  const rec: PixPlan = { id, key, seen: String(p.total_paid), payouts: [] };
+  const prev = await env.TX.get(`p:${id}`);
+  if (!prev) await env.TX.put(`p:${id}`, JSON.stringify(rec));
+  return json({ ok: true, plan_id: id, deposit_address: dep });
+}
+
+async function settlePixPlans(env: Env, server: rpc.Server, from: string) {
+  const out: { id: number; usd?: number; status?: string; error?: string }[] = [];
+  const list = await env.TX.list({ prefix: "p:" });
+  for (const k of list.keys) {
+    const rec: PixPlan = JSON.parse((await env.TX.get(k.name))!);
+    try {
+      const p = await sim(server, "plan", [nativeToScVal(rec.id, { type: "u32" })], from);
+      const delta = Number(BigInt(p.total_paid) - BigInt(rec.seen)) / 1e7;
+      if (delta <= 0) continue;
+      const partial = JSON.stringify(p.last).includes("Partial");
+      const po: PixPayout = { at: Date.now(), usd: delta, brl: Math.round(delta * Number(env.BRL_PER_USD) * 100) / 100,
+        n: Number(p.next) + (partial ? 1 : 0), partial, status: "PAYMENT_COMPLETED" };
+      if (/fail|falla/i.test(rec.key)) {
+        po.status = "REFUNDED";
+        po.refund_tx = await payBack(env, p.payer, delta, `refund plan ${rec.id}`);
+      } else {
+        po.e2e = "E" + Date.now() + Math.random().toString(36).slice(2, 12).toUpperCase();
+      }
+      rec.payouts.push(po);
+      rec.seen = String(p.total_paid);
+      await env.TX.put(k.name, JSON.stringify(rec));
+      out.push({ id: rec.id, usd: delta, status: po.status });
+    } catch (e) { out.push({ id: rec.id, error: String(e).slice(0, 100) }); }
+  }
+  return out;
+}
+
+async function pixPlanRoute(env: Env, id: string) {
+  const raw = await env.TX.get(`p:${id}`);
+  if (!raw) return err("invalid_request", "Not a PIX plan", 404);
+  const r: PixPlan = JSON.parse(raw);
+  return json({ plan_id: r.id, pix_key: r.key.replace(/^(.{3})[^@]*(@.*)?$/, (_m, a, b) => a + "…" + (b ?? r.key.slice(-3))), payouts: r.payouts });
 }
 
 async function waitTx(server: rpc.Server, hash: string) {
@@ -154,12 +221,16 @@ function move(tx: Tx, status: Status, note?: string) {
 }
 
 async function refund(env: Env, tx: Tx, amount: number) {
+  return payBack(env, tx.from!, amount, `refund ${tx.reference.slice(0, 20)}`);
+}
+
+async function payBack(env: Env, to: string, amount: number, memo: string) {
   const server = new rpc.Server(env.RPC_URL); // only for account sequence
   const kp = Keypair.fromSecret(env.ABROAD_SECRET);
   const acct = await server.getAccount(kp.publicKey());
   const t = new TransactionBuilder(acct, { fee: "1000", networkPassphrase: NET })
-    .addOperation(Operation.payment({ destination: tx.from!, asset: new Asset("TUSD", env.TUSD_ISSUER), amount: amount.toFixed(7) }))
-    .addMemo(Memo.text(`refund ${tx.reference.slice(0, 20)}`)).setTimeout(60).build();
+    .addOperation(Operation.payment({ destination: to, asset: new Asset("TUSD", env.TUSD_ISSUER), amount: amount.toFixed(7) }))
+    .addMemo(Memo.text(memo.slice(0, 28))).setTimeout(60).build();
   t.sign(kp);
   const res = await fetch(`${env.HORIZON}/transactions`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
     body: "tx=" + encodeURIComponent(t.toXDR()) });
@@ -225,8 +296,11 @@ export default {
       const m = url.pathname.match(/^\/transaction\/([\w-]+)$/);
       if (req.method === "GET" && m) return await getRoute(env, m[1]);
       if (req.method === "POST" && url.pathname === "/keeper") return json(await keep(env));
+      if (req.method === "POST" && url.pathname === "/pix-plan") return await registerPixPlan(req, env);
+      const pp = url.pathname.match(/^\/pix-plan\/(\d+)$/);
+      if (req.method === "GET" && pp) return await pixPlanRoute(env, pp[1]);
       if (url.pathname === "/") return json({ service: "rinde-api", rinde: RINDE, brl_per_usd: Number(env.BRL_PER_USD),
-        offramp: "Abroad-compatible PIX mirror (testnet)", keeper: Keypair.fromSecret(env.KEEPER_SECRET).publicKey() });
+        offramp: "Abroad-compatible PIX mirror (testnet)", deposit_address: Keypair.fromSecret(env.ABROAD_SECRET).publicKey(), keeper: Keypair.fromSecret(env.KEEPER_SECRET).publicKey() });
       return err("invalid_request", "Not found", 404);
     } catch (e) {
       return err("server_error", String(e).slice(0, 200), 500, true);

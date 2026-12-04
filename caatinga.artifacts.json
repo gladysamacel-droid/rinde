@@ -4,16 +4,16 @@
     "testnet": {
       "contracts": {
         "rinde": {
-          "contractId": "CD7ASGSCR4PORDO2QHAFETQ6BMWNQRD57FUWRRUTRNX47LTAV5KMMXKH",
+          "contractId": "CCTHD73NIXQD74EUZZOKUIXLXOCGFM46MNU5GCZUBUQ5JNC7RGVCSKBM",
           "wasmHash": "ee89c4571be7f33f51d65c65aab67275295b3c317aeaf96c9f17ebc8719f3984",
-          "deployedAt": "2026-12-04T18:45:39.533Z",
+          "deployedAt": "2026-12-04T19:19:39.842Z",
           "sourcePath": "./contracts/rinde",
           "wasmPath": "./target/wasm32v1-none/release/rinde.wasm",
           "dependencies": [],
           "resolvedDeployArgs": {
             "admin": "rinde-admin",
             "token": "CDKXIVW2Y65ABOGHXKXRHNL3HAFWF7FQSS4PP33YWFDYSQBPDQ4N6B5N",
-            "apy_bps": 1276,
+            "apy_bps": 450,
             "grace_secs": 120
           },
           "history": [
@@ -31,28 +31,44 @@
                 "timestamp": "2026-12-04T18:42:00.280Z",
                 "checksum": "0828ca63634888f6ce7a2df17285545b226692741f525904269c4978a450df3d"
               }
+            },
+            {
+              "contractId": "CD7ASGSCR4PORDO2QHAFETQ6BMWNQRD57FUWRRUTRNX47LTAV5KMMXKH",
+              "wasmHash": "ee89c4571be7f33f51d65c65aab67275295b3c317aeaf96c9f17ebc8719f3984",
+              "deployedAt": "2026-12-04T18:45:39.533Z",
+              "supersededAt": "2026-12-04T19:19:39.842Z",
+              "reason": "force-redeploy",
+              "upgradeType": "new-contract",
+              "metadata": {
+                "rustcVersion": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+                "caatingaVersion": "3.14.0",
+                "network": "testnet",
+                "timestamp": "2026-12-04T18:45:39.532Z",
+                "checksum": "ee89c4571be7f33f51d65c65aab67275295b3c317aeaf96c9f17ebc8719f3984"
+              }
             }
           ],
           "upgradeStrategy": "redeploy",
           "metadata": {
+            "gitCommit": "a62695bbbddcfa4b305e7a0a940e931d3ee1f371",
             "rustcVersion": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
             "caatingaVersion": "3.14.0",
             "network": "testnet",
-            "timestamp": "2026-12-04T18:45:39.532Z",
+            "timestamp": "2026-12-04T19:19:39.838Z",
             "checksum": "ee89c4571be7f33f51d65c65aab67275295b3c317aeaf96c9f17ebc8719f3984"
           }
         },
         "rinde_usdc": {
-          "contractId": "CDRHFY2RH73RODJAIB55XXMFMYIZYUS7MPGCI73PW7EXHGUYAXHIGFDF",
+          "contractId": "CDJRDR7HAESCIFXWYOQBMAHF5G7OXYKU3ASPZIR2F5HQT65YWTADE4KV",
           "wasmHash": "ee89c4571be7f33f51d65c65aab67275295b3c317aeaf96c9f17ebc8719f3984",
-          "deployedAt": "2026-12-04T18:45:44.558Z",
+          "deployedAt": "2026-12-04T19:19:51.816Z",
           "sourcePath": "./contracts/rinde",
           "wasmPath": "./target/wasm32v1-none/release/rinde.wasm",
           "dependencies": [],
           "resolvedDeployArgs": {
             "admin": "rinde-admin",
             "token": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
-            "apy_bps": 1276,
+            "apy_bps": 450,
             "grace_secs": 120
           },
           "history": [
@@ -70,21 +86,37 @@
                 "timestamp": "2026-12-04T18:42:08.209Z",
                 "checksum": "0828ca63634888f6ce7a2df17285545b226692741f525904269c4978a450df3d"
               }
+            },
+            {
+              "contractId": "CDRHFY2RH73RODJAIB55XXMFMYIZYUS7MPGCI73PW7EXHGUYAXHIGFDF",
+              "wasmHash": "ee89c4571be7f33f51d65c65aab67275295b3c317aeaf96c9f17ebc8719f3984",
+              "deployedAt": "2026-12-04T18:45:44.558Z",
+              "supersededAt": "2026-12-04T19:19:51.816Z",
+              "reason": "force-redeploy",
+              "upgradeType": "new-contract",
+              "metadata": {
+                "rustcVersion": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+                "caatingaVersion": "3.14.0",
+                "network": "testnet",
+                "timestamp": "2026-12-04T18:45:44.557Z",
+                "checksum": "ee89c4571be7f33f51d65c65aab67275295b3c317aeaf96c9f17ebc8719f3984"
+              }
             }
           ],
           "upgradeStrategy": "redeploy",
           "metadata": {
+            "gitCommit": "a62695bbbddcfa4b305e7a0a940e931d3ee1f371",
             "rustcVersion": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
             "caatingaVersion": "3.14.0",
             "network": "testnet",
-            "timestamp": "2026-12-04T18:45:44.557Z",
+            "timestamp": "2026-12-04T19:19:51.815Z",
             "checksum": "ee89c4571be7f33f51d65c65aab67275295b3c317aeaf96c9f17ebc8719f3984"
           }
         },
         "faucet": {
-          "contractId": "CDXRX2RH2XULK53BHD7TQGAP6DKAMVVZMKRCITNBQCOT3EQLXLBBITVL",
+          "contractId": "CCRJ6V2HSFLXVB7BZCNGN22GWWPJ65SE3MTFGA7CBCBUQXBP7XZKQVPO",
           "wasmHash": "36c18146abb8f990eff4ed79bcda0de91e40716671b72a3d538b40d32f20f769",
-          "deployedAt": "2026-12-04T18:45:53.234Z",
+          "deployedAt": "2026-12-04T19:19:59.552Z",
           "sourcePath": "./contracts/faucet",
           "wasmPath": "./target/wasm32v1-none/release/faucet.wasm",
           "dependencies": [],
@@ -107,14 +139,30 @@
                 "timestamp": "2026-12-04T18:42:18.586Z",
                 "checksum": "901ff28cf2b459bd490b01f91893421e70fd7a2c94461de60cee527ff49464b7"
               }
+            },
+            {
+              "contractId": "CDXRX2RH2XULK53BHD7TQGAP6DKAMVVZMKRCITNBQCOT3EQLXLBBITVL",
+              "wasmHash": "36c18146abb8f990eff4ed79bcda0de91e40716671b72a3d538b40d32f20f769",
+              "deployedAt": "2026-12-04T18:45:53.234Z",
+              "supersededAt": "2026-12-04T19:19:59.552Z",
+              "reason": "force-redeploy",
+              "upgradeType": "new-contract",
+              "metadata": {
+                "rustcVersion": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+                "caatingaVersion": "3.14.0",
+                "network": "testnet",
+                "timestamp": "2026-12-04T18:45:53.233Z",
+                "checksum": "36c18146abb8f990eff4ed79bcda0de91e40716671b72a3d538b40d32f20f769"
+              }
             }
           ],
           "upgradeStrategy": "redeploy",
           "metadata": {
+            "gitCommit": "a62695bbbddcfa4b305e7a0a940e931d3ee1f371",
             "rustcVersion": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
             "caatingaVersion": "3.14.0",
             "network": "testnet",
-            "timestamp": "2026-12-04T18:45:53.233Z",
+            "timestamp": "2026-12-04T19:19:59.550Z",
             "checksum": "36c18146abb8f990eff4ed79bcda0de91e40716671b72a3d538b40d32f20f769"
           }
         }

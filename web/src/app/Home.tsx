@@ -4,7 +4,7 @@ import { useI18n, locale } from "@/lib/i18n";
 import { useWallet } from "@/lib/wallet";
 import { useRinde, fmtUsd, type Plan } from "@/lib/rinde";
 import { FAUCET, toUnits, num, v } from "@/lib/stellar";
-import { loadPix } from "@/lib/abroad";
+import { loadPix, PIX_DEPOSIT, pixMemo, registerPixPlan } from "@/lib/abroad";
 import { IconCheck } from "@/brand/icons";
 import { cn } from "@/lib/utils";
 import { Card, Screen, Sheet, Field, Ticker, Art, Label } from "./kit";
@@ -12,6 +12,7 @@ import { PlanCard } from "./Plans";
 import type { Tab } from "./App";
 
 export const DEMO_CAFE = "GCGDNQFBORWI3YY6J2G4M5BOY426LKQPEK3K2LWRGEHPFWVGOYUXMV6Q";
+export const DEMO_PIX = "ana@exemplo.com.br";
 const U = 10_000_000n;
 
 export function Home({ go }: { go: (t: Tab) => void }) {
@@ -47,7 +48,6 @@ export function Home({ go }: { go: (t: Tab) => void }) {
         {M.id === "usdc" && <p className="text-[12px] text-ink-soft max-w-[180px] text-right">{t("usdc_note")}</p>}
       </Card>
 
-      {s.out.filter((p) => p.status === "Active").slice(0, 2).map((p) => <PlanCard key={p.id} p={p} />)}
 
       <MoneySheet mode={sheet} onClose={() => setSheet(null)} />
     </Screen>
@@ -84,14 +84,18 @@ export function GuidedDemo({ go }: { go: (t: Tab) => void }) {
   const [hide, setHide] = useState(() => localStorage.getItem("rinde.demoHidden") === w.address);
   if (M.id !== "tusd" || hide || !w.address) return null;
 
-  const plan: Plan | undefined = s.out.find((p) => p.payee === DEMO_CAFE);
+  const plan: Plan | undefined = s.out.find((p) => p.payee === PIX_DEPOSIT || p.payee === DEMO_CAFE);
   const pix = loadPix(w.address).length > 0;
   const steps = [
     { k: "d1", done: !!s.claimed, run: () => act(t("d1"), call(FAUCET, "claim", [v.addr(w.address!)]), "faucet") },
     { k: "d2", done: (s.shares ?? 0n) > 0n || !!plan, run: () => act(t("d2"), call(M.rinde, "deposit", [v.addr(w.address!), v.i128(100n * U)])) },
-    { k: "d3", done: !!plan, run: () => act(t("d3"), call(M.rinde, "create_plan", [
-      v.addr(w.address!), v.addr(DEMO_CAFE), v.i128(40n * U), v.u64(60), v.u32(3), v.u64(Math.floor(Date.now() / 1000) + 15), v.str("cafe"),
-    ])) },
+    { k: "d3", done: !!plan, run: async () => {
+      const r = await act(t("d3"), call(M.rinde, "create_plan", [
+        v.addr(w.address!), v.addr(PIX_DEPOSIT), v.i128(40n * U), v.u64(60), v.u32(3), v.u64(Math.floor(Date.now() / 1000) + 15), v.str(await pixMemo(DEMO_PIX)),
+      ]));
+      if (r) await registerPixPlan(Number(r.result), DEMO_PIX).catch(() => {});
+      return r;
+    } },
     { k: "d4", done: !!plan && (plan.next >= 2 && plan.last !== "Paid" || plan.status === "Completed"), run: null },
     { k: "d5", done: plan?.status === "Completed", run: () => act(t("d5"), call(M.rinde, "deposit", [v.addr(w.address!), v.i128(30n * U)])) },
     { k: "d6", done: pix, run: () => { go("pix"); return Promise.resolve(null); } },
