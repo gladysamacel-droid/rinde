@@ -1,0 +1,18 @@
+{
+  "name": "rinde",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "ctg build",
+    "test": "cargo test",
+    "deploy": "ctg deploy --network testnet --source rinde-admin",
+    "wire": "ctg wire --network testnet --source rinde-admin",
+    "status": "ctg status --network testnet",
+    "web": "npm --prefix web run dev"
+  },
+  "devDependencies": {
+    "@caatinga/cli": "3.14.0",
+    "@caatinga/core": "3.14.0"
+  }
+}

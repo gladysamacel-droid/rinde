@@ -1,0 +1,130 @@
+{
+  "project": "rinde",
+  "networks": {
+    "testnet": {
+      "contracts": {
+        "rinde": {
+          "contractId": "CD7ASGSCR4PORDO2QHAFETQ6BMWNQRD57FUWRRUTRNX47LTAV5KMMXKH",
+          "wasmHash": "ee89c4571be7f33f51d65c65aab67275295b3c317aeaf96c9f17ebc8719f3984",
+          "deployedAt": "2026-12-04T18:45:39.533Z",
+          "sourcePath": "./contracts/rinde",
+          "wasmPath": "./target/wasm32v1-none/release/rinde.wasm",
+          "dependencies": [],
+          "resolvedDeployArgs": {
+            "admin": "rinde-admin",
+            "token": "CDKXIVW2Y65ABOGHXKXRHNL3HAFWF7FQSS4PP33YWFDYSQBPDQ4N6B5N",
+            "apy_bps": 1276,
+            "grace_secs": 120
+          },
+          "history": [
+            {
+              "contractId": "CDOZLOOPTUZLXVY4D5EXDF6QXPH2JLDK2WRF6TMB4LB4T7V7VMYBGQNR",
+              "wasmHash": "0828ca63634888f6ce7a2df17285545b226692741f525904269c4978a450df3d",
+              "deployedAt": "2026-12-04T18:42:00.284Z",
+              "supersededAt": "2026-12-04T18:45:39.533Z",
+              "reason": "force-redeploy",
+              "upgradeType": "new-contract",
+              "metadata": {
+                "rustcVersion": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+                "caatingaVersion": "3.14.0",
+                "network": "testnet",
+                "timestamp": "2026-12-04T18:42:00.280Z",
+                "checksum": "0828ca63634888f6ce7a2df17285545b226692741f525904269c4978a450df3d"
+              }
+            }
+          ],
+          "upgradeStrategy": "redeploy",
+          "metadata": {
+            "rustcVersion": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+            "caatingaVersion": "3.14.0",
+            "network": "testnet",
+            "timestamp": "2026-12-04T18:45:39.532Z",
+            "checksum": "ee89c4571be7f33f51d65c65aab67275295b3c317aeaf96c9f17ebc8719f3984"
+          }
+        },
+        "rinde_usdc": {
+          "contractId": "CDRHFY2RH73RODJAIB55XXMFMYIZYUS7MPGCI73PW7EXHGUYAXHIGFDF",
+          "wasmHash": "ee89c4571be7f33f51d65c65aab67275295b3c317aeaf96c9f17ebc8719f3984",
+          "deployedAt": "2026-12-04T18:45:44.558Z",
+          "sourcePath": "./contracts/rinde",
+          "wasmPath": "./target/wasm32v1-none/release/rinde.wasm",
+          "dependencies": [],
+          "resolvedDeployArgs": {
+            "admin": "rinde-admin",
+            "token": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+            "apy_bps": 1276,
+            "grace_secs": 120
+          },
+          "history": [
+            {
+              "contractId": "CC7SF56WBKUPDLZGAFNARARN6E3U7NYFJGNEKGVDAXDPUDLXGRODGJJT",
+              "wasmHash": "0828ca63634888f6ce7a2df17285545b226692741f525904269c4978a450df3d",
+              "deployedAt": "2026-12-04T18:42:08.212Z",
+              "supersededAt": "2026-12-04T18:45:44.558Z",
+              "reason": "force-redeploy",
+              "upgradeType": "new-contract",
+              "metadata": {
+                "rustcVersion": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+                "caatingaVersion": "3.14.0",
+                "network": "testnet",
+                "timestamp": "2026-12-04T18:42:08.209Z",
+                "checksum": "0828ca63634888f6ce7a2df17285545b226692741f525904269c4978a450df3d"
+              }
+            }
+          ],
+          "upgradeStrategy": "redeploy",
+          "metadata": {
+            "rustcVersion": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+            "caatingaVersion": "3.14.0",
+            "network": "testnet",
+            "timestamp": "2026-12-04T18:45:44.557Z",
+            "checksum": "ee89c4571be7f33f51d65c65aab67275295b3c317aeaf96c9f17ebc8719f3984"
+          }
+        },
+        "faucet": {
+          "contractId": "CDXRX2RH2XULK53BHD7TQGAP6DKAMVVZMKRCITNBQCOT3EQLXLBBITVL",
+          "wasmHash": "36c18146abb8f990eff4ed79bcda0de91e40716671b72a3d538b40d32f20f769",
+          "deployedAt": "2026-12-04T18:45:53.234Z",
+          "sourcePath": "./contracts/faucet",
+          "wasmPath": "./target/wasm32v1-none/release/faucet.wasm",
+          "dependencies": [],
+          "resolvedDeployArgs": {
+            "token": "CDKXIVW2Y65ABOGHXKXRHNL3HAFWF7FQSS4PP33YWFDYSQBPDQ4N6B5N",
+            "amount": 5000000000
+          },
+          "history": [
+            {
+              "contractId": "CCLNGJRC3ZZHVZIT3GKFUFGOXDVO4FV6TUWCXQIKBQ3JJRGRF2ORVBBC",
+              "wasmHash": "901ff28cf2b459bd490b01f91893421e70fd7a2c94461de60cee527ff49464b7",
+              "deployedAt": "2026-12-04T18:42:18.587Z",
+              "supersededAt": "2026-12-04T18:45:53.234Z",
+              "reason": "force-redeploy",
+              "upgradeType": "new-contract",
+              "metadata": {
+                "rustcVersion": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+                "caatingaVersion": "3.14.0",
+                "network": "testnet",
+                "timestamp": "2026-12-04T18:42:18.586Z",
+                "checksum": "901ff28cf2b459bd490b01f91893421e70fd7a2c94461de60cee527ff49464b7"
+              }
+            }
+          ],
+          "upgradeStrategy": "redeploy",
+          "metadata": {
+            "rustcVersion": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+            "caatingaVersion": "3.14.0",
+            "network": "testnet",
+            "timestamp": "2026-12-04T18:45:53.233Z",
+            "checksum": "36c18146abb8f990eff4ed79bcda0de91e40716671b72a3d538b40d32f20f769"
+          }
+        }
+      },
+      "dependencyGraph": {
+        "rinde": [],
+        "rinde_usdc": [],
+        "faucet": []
+      }
+    }
+  },
+  "version": 2
+}
