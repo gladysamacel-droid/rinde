@@ -1,0 +1,245 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&family=Caveat:wght@500;700&display=swap");
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is([data-theme="noche"] *));
+
+/*
+  Fiado brand — "Cuaderno y sats"
+  Paper     #FBF7EE  notebook paper (app background)
+  Ink       #16161D  text, floating nav, dark tiles
+  Sats      #F7931A  bitcoin orange: primary action + collateral (edge #C66A00)
+  Dólar     #1FA971  the dollars you pay with; "ok" states (tint #D9F4E6)
+  Renglón   #4D6BFE  notebook rule blue: links, focus, info (tint #E3E9FF)
+  Margen    #E5484D  the red margin line of a notebook: danger / liquidation
+  Pastels   butter #FFF0C2 · peach #FFE2CC · sky #DDE7FF · mint #D9F4E6 · lilac #ECE4FF
+*/
+:root,
+[data-theme="cuaderno"] {
+  --paper: #fbf7ee;
+  --paper-2: #f3eddf;
+  --ink: #16161d;
+  --ink-soft: #5d5a52;
+  --card-bg: #ffffff;
+  --sats: #f7931a;
+  --sats-edge: #c66a00;
+  --sats-tint: #ffe9cc;
+  --dolar: #1fa971;
+  --dolar-tint: #d9f4e6;
+  --renglon: #4d6bfe;
+  --renglon-tint: #e3e9ff;
+  --margen: #e5484d;
+  --margen-tint: #ffe1e1;
+  --butter: #fff0c2;
+  --peach: #ffe2cc;
+  --sky: #dde7ff;
+  --lilac: #ece4ff;
+  --rule: rgba(77, 107, 254, 0.13);
+  --hero-from: #ffb54d;
+  --hero-to: #f7931a;
+  --hero-ink: #2a1600;
+  --nav-bg: #16161d;
+  --nav-ink: #fbf7ee;
+  --shadow-tint: 22, 22, 29;
+}
+
+[data-theme="noche"] {
+  --paper: #0f1016;
+  --paper-2: #181a23;
+  --ink: #f4efe3;
+  --ink-soft: #a29e94;
+  --card-bg: #1b1d27;
+  --sats-tint: #3a2508;
+  --dolar-tint: #10362a;
+  --renglon: #8098ff;
+  --renglon-tint: #1d2547;
+  --margen-tint: #3d1618;
+  --butter: #3a3216;
+  --peach: #3b2618;
+  --sky: #1d2547;
+  --lilac: #2a2340;
+  --rule: rgba(128, 152, 255, 0.08);
+  --hero-from: #ffa62b;
+  --hero-to: #d96f00;
+  --nav-bg: #f4efe3;
+  --nav-ink: #16161d;
+  --shadow-tint: 0, 0, 0;
+}
+
+[data-theme="sats"] {
+  --paper: #fff4e2;
+  --paper-2: #ffe8c4;
+  --ink: #241300;
+  --ink-soft: #7a5a32;
+  --card-bg: #fffaf2;
+  --renglon: #7b3fe4;
+  --renglon-tint: #ede2ff;
+  --rule: rgba(198, 106, 0, 0.14);
+  --hero-from: #2a1600;
+  --hero-to: #4b2a00;
+  --hero-ink: #ffd9a3;
+  --nav-bg: #f7931a;
+  --nav-ink: #241300;
+  --shadow-tint: 120, 60, 0;
+}
+
+[data-theme="menta"] {
+  --paper: #f1f8f3;
+  --paper-2: #e2efe6;
+  --ink: #10241a;
+  --ink-soft: #4c6457;
+  --card-bg: #ffffff;
+  --renglon: #127a55;
+  --renglon-tint: #d9f4e6;
+  --rule: rgba(18, 122, 85, 0.12);
+  --hero-from: #2fd193;
+  --hero-to: #12965f;
+  --hero-ink: #052015;
+  --nav-bg: #10241a;
+  --nav-ink: #f1f8f3;
+  --shadow-tint: 16, 60, 40;
+}
+
+@theme inline {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-hand: "Caveat", cursive;
+
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-sats: var(--sats);
+  --color-sats-edge: var(--sats-edge);
+  --color-sats-tint: var(--sats-tint);
+  --color-dolar: var(--dolar);
+  --color-dolar-tint: var(--dolar-tint);
+  --color-renglon: var(--renglon);
+  --color-renglon-tint: var(--renglon-tint);
+  --color-margen: var(--margen);
+  --color-margen-tint: var(--margen-tint);
+  --color-butter: var(--butter);
+  --color-peach: var(--peach);
+  --color-sky: var(--sky);
+  --color-lilac: var(--lilac);
+  --color-hero-ink: var(--hero-ink);
+  --color-nav: var(--nav-bg);
+  --color-nav-ink: var(--nav-ink);
+
+  /* shadcn semantic tokens mapped onto the brand */
+  --color-background: var(--paper);
+  --color-foreground: var(--ink);
+  --color-card: var(--card-bg);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--card-bg);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--sats);
+  --color-primary-foreground: #1a0d00;
+  --color-secondary: var(--paper-2);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--paper-2);
+  --color-muted-foreground: var(--ink-soft);
+  --color-accent: var(--renglon-tint);
+  --color-accent-foreground: var(--ink);
+  --color-destructive: var(--margen);
+  --color-border: color-mix(in oklab, var(--ink) 10%, transparent);
+  --color-input: color-mix(in oklab, var(--ink) 12%, transparent);
+  --color-ring: var(--renglon);
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-2xl: 28px;
+
+  --shadow-soft: 0 8px 22px rgba(var(--shadow-tint), 0.07), 0 2px 6px rgba(var(--shadow-tint), 0.04);
+  --shadow-hero: 0 16px 34px rgba(247, 147, 26, 0.32);
+  --shadow-nav: 0 14px 30px rgba(var(--shadow-tint), 0.3);
+  --shadow-sats: 0 8px 16px rgba(198, 106, 0, 0.28);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html,
+  body {
+    @apply bg-paper text-ink font-sans antialiased;
+    font-feature-settings: "tnum" 1, "cv11" 1;
+  }
+  body {
+    min-height: 100dvh;
+  }
+}
+
+@utility num {
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Notebook paper: faint blue rules + the red margin line */
+@utility ruled {
+  background-image:
+    linear-gradient(to right, transparent 27px, color-mix(in oklab, var(--margen) 45%, transparent) 27px, color-mix(in oklab, var(--margen) 45%, transparent) 28px, transparent 28px),
+    repeating-linear-gradient(to bottom, transparent 0 31px, var(--rule) 31px 32px);
+}
+
+@utility press {
+  transition: transform 0.08s ease, border-bottom-width 0.08s ease;
+  &:active {
+    transform: translateY(2px);
+    border-bottom-width: 2px;
+  }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); }
+  50% { transform: translateY(-8px) rotate(var(--r, 0deg)); }
+}
+@utility float {
+  animation: float 5s ease-in-out infinite;
+}
+
+/*
+  Rinde brand — "Plata que crece"
+  Primary  #0E9F6E  growth green (the --sats slot is reused as the primary action color)
+  Pix      #32BCAD  PIX teal for the off-ramp
+  Paper    #F6FBF7  light mint paper
+*/
+:root,
+[data-theme="cuaderno"] {
+  --paper: #f5faf6;
+  --paper-2: #e8f2ea;
+  --ink: #0f1f17;
+  --ink-soft: #55665c;
+  --sats: #0e9f6e;
+  --sats-edge: #06754f;
+  --sats-tint: #d7f3e5;
+  --dolar: #0e9f6e;
+  --dolar-tint: #d7f3e5;
+  --pix: #32bcad;
+  --pix-tint: #d6f4f0;
+  --hero-from: #1fc98a;
+  --hero-to: #0a7d57;
+  --hero-ink: #f2fff8;
+  --nav-bg: #0f1f17;
+  --nav-ink: #f5faf6;
+  --rule: rgba(14, 159, 110, 0.12);
+}
+[data-theme="noche"] {
+  --sats: #2fd598;
+  --sats-edge: #1fb37c;
+  --sats-tint: #0f3527;
+  --dolar: #2fd598;
+  --pix: #4fd8c9;
+  --pix-tint: #103a36;
+  --hero-from: #138a60;
+  --hero-to: #0a4f37;
+  --hero-ink: #eafff5;
+}
+@theme inline {
+  --color-pix: var(--pix);
+  --color-pix-tint: var(--pix-tint);
+}
+.ticker small { font-size: .55em; opacity: .7; }

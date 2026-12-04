@@ -1,0 +1,138 @@
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { useI18n, locale } from "@/lib/i18n";
+import { useWallet } from "@/lib/wallet";
+import { useRinde, fmtUsd, type Plan } from "@/lib/rinde";
+import { FAUCET, toUnits, num, v } from "@/lib/stellar";
+import { loadPix } from "@/lib/abroad";
+import { IconCheck } from "@/brand/icons";
+import { cn } from "@/lib/utils";
+import { Card, Screen, Sheet, Field, Ticker, Art, Label } from "./kit";
+import { PlanCard } from "./Plans";
+import type { Tab } from "./App";
+
+export const DEMO_CAFE = "GCGDNQFBORWI3YY6J2G4M5BOY426LKQPEK3K2LWRGEHPFWVGOYUXMV6Q";
+const U = 10_000_000n;
+
+export function Home({ go }: { go: (t: Tab) => void }) {
+  const { t, lang } = useI18n();
+  const loc = locale(lang);
+  const { s, M, liveValue } = useRinde();
+  const [now, setNow] = useState(0);
+  useEffect(() => { const id = setInterval(() => setNow((x) => x + 1), 100); return () => clearInterval(id); }, []);
+  const val = liveValue();
+  const [sheet, setSheet] = useState<"deposit" | "withdraw" | null>(null);
+  const apy = s.apy != null ? (s.apy / 100).toLocaleString(loc, { maximumFractionDigits: 2 }) + " %" : "—";
+
+  return (
+    <Screen>
+      <GuidedDemo go={go} />
+
+      <div className="rounded-[30px] p-5 shadow-[0_18px_40px_rgba(10,125,87,.25)] relative overflow-hidden"
+        style={{ background: "linear-gradient(150deg,var(--hero-from),var(--hero-to))", color: "var(--hero-ink)" }}>
+        <Art name="piggy" size={110} className="absolute -right-3 -top-2 opacity-95 float" />
+        <p className="text-[14px] font-medium opacity-85">{t("savings")} · {M.symbol}</p>
+        <p className="text-[42px] font-bold tracking-[-0.04em] leading-tight mt-1" data-tick={now}><Ticker value={val} loc={loc} /></p>
+        <p className="text-[13px] font-semibold mt-1 inline-flex items-center gap-1.5 rounded-full bg-white/18 px-2.5 py-1">
+          <span className="size-1.5 rounded-full bg-white animate-pulse" />{t("earning", { apy })}
+        </p>
+        <div className="mt-5 grid grid-cols-2 gap-2">
+          <Button variant="secondary" className="bg-white text-[#0a7d57] hover:bg-white/90" onClick={() => setSheet("deposit")}>{t("deposit")}</Button>
+          <Button variant="secondary" className="bg-white/18 text-white hover:bg-white/25 border border-white/30" onClick={() => setSheet("withdraw")}>{t("withdraw")}</Button>
+        </div>
+      </div>
+
+      <Card className="flex items-center justify-between">
+        <div><Label>{t("in_wallet")}</Label><p className="num text-[20px]">{fmtUsd(num(s.wallet), loc)} <span className="text-[13px] text-ink-soft">{M.symbol}</span></p></div>
+        {M.id === "usdc" && <p className="text-[12px] text-ink-soft max-w-[180px] text-right">{t("usdc_note")}</p>}
+      </Card>
+
+      {s.out.filter((p) => p.status === "Active").slice(0, 2).map((p) => <PlanCard key={p.id} p={p} />)}
+
+      <MoneySheet mode={sheet} onClose={() => setSheet(null)} />
+    </Screen>
+  );
+}
+
+function MoneySheet({ mode, onClose }: { mode: "deposit" | "withdraw" | null; onClose: () => void }) {
+  const { t, lang } = useI18n();
+  const w = useWallet();
+  const { s, M, act, call, busy, liveValue } = useRinde();
+  const [amt, setAmt] = useState("");
+  const max = mode === "deposit" ? num(s.wallet) : Math.floor(liveValue() * 1e7) / 1e7;
+  const go = async () => {
+    const a = toUnits(amt || "0");
+    const fn = mode === "deposit"
+      ? call(M.rinde, "deposit", [v.addr(w.address!), v.i128(a)])
+      : call(M.rinde, "withdraw", [v.addr(w.address!), v.i128(a), v.addr(w.address!)]);
+    if (await act(t(mode!), fn)) { setAmt(""); onClose(); }
+  };
+  return (
+    <Sheet open={!!mode} onOpenChange={(o) => !o && onClose()} title={mode ? t(mode) : ""} art={<Art name={mode === "deposit" ? "piggy" : "dollar"} size={56} />}>
+      <Field label={t("amount")} value={amt} onChange={setAmt} inputMode="decimal" placeholder="0"
+        suffix={<button className="text-sats-edge" onClick={() => setAmt(String(max))}>{t("max")} {fmtUsd(max, locale(lang))}</button>} />
+      <Button size="lg" className="w-full" disabled={busy || !(Number(amt) > 0)} onClick={go}>{mode ? t(mode) : ""} {amt && fmtUsd(Number(amt), locale(lang))}</Button>
+    </Sheet>
+  );
+}
+
+/** Step-by-step demo. Every step is derived from on-chain state, so it survives reloads. */
+export function GuidedDemo({ go }: { go: (t: Tab) => void }) {
+  const { t } = useI18n();
+  const w = useWallet();
+  const { s, M, act, call, busy } = useRinde();
+  const [hide, setHide] = useState(() => localStorage.getItem("rinde.demoHidden") === w.address);
+  if (M.id !== "tusd" || hide || !w.address) return null;
+
+  const plan: Plan | undefined = s.out.find((p) => p.payee === DEMO_CAFE);
+  const pix = loadPix(w.address).length > 0;
+  const steps = [
+    { k: "d1", done: !!s.claimed, run: () => act(t("d1"), call(FAUCET, "claim", [v.addr(w.address!)]), "faucet") },
+    { k: "d2", done: (s.shares ?? 0n) > 0n || !!plan, run: () => act(t("d2"), call(M.rinde, "deposit", [v.addr(w.address!), v.i128(100n * U)])) },
+    { k: "d3", done: !!plan, run: () => act(t("d3"), call(M.rinde, "create_plan", [
+      v.addr(w.address!), v.addr(DEMO_CAFE), v.i128(40n * U), v.u64(60), v.u32(3), v.u64(Math.floor(Date.now() / 1000) + 15), v.str("cafe"),
+    ])) },
+    { k: "d4", done: !!plan && (plan.next >= 2 && plan.last !== "Paid" || plan.status === "Completed"), run: null },
+    { k: "d5", done: plan?.status === "Completed", run: () => act(t("d5"), call(M.rinde, "deposit", [v.addr(w.address!), v.i128(30n * U)])) },
+    { k: "d6", done: pix, run: () => { go("pix"); return Promise.resolve(null); } },
+  ];
+  const cur = steps.findIndex((x) => !x.done);
+  if (cur === -1 && pix) return (
+    <Card tone="mint" className="flex items-center gap-3">
+      <Art name="shield" size={52} />
+      <p className="flex-1 font-semibold">{t("demo_title")} · {t("done_step")} ✓</p>
+      <button className="text-ink-soft" onClick={() => { localStorage.setItem("rinde.demoHidden", w.address!); setHide(true); }}>✕</button>
+    </Card>
+  );
+  const canD5 = cur === 4 && plan && (plan.last === "Partial" || plan.last === "Failed");
+
+  return (
+    <Card className="space-y-3 border-2 border-sats/30">
+      <div className="flex items-center justify-between">
+        <p className="font-semibold text-[17px]">{t("demo_title")}</p>
+        <span className="font-mono text-[12px] text-ink-soft">{Math.min(cur + 1, 6)}/6</span>
+      </div>
+      <ol className="space-y-2">
+        {steps.map((st, i) => {
+          const active = i === cur;
+          return (
+            <li key={st.k} className={cn("flex gap-3 rounded-2xl p-2.5 transition-colors", active ? "bg-dolar-tint" : "")}>
+              <span className={cn("size-7 shrink-0 rounded-full grid place-items-center text-[13px] font-bold",
+                st.done ? "bg-sats text-white" : active ? "bg-ink text-paper" : "bg-paper-2 text-ink-soft")}>
+                {st.done ? <IconCheck size={16} /> : i + 1}
+              </span>
+              <div className="flex-1 min-w-0">
+                <p className={cn("font-semibold text-[15px]", !active && !st.done && "text-ink-soft")}>{t(st.k)}</p>
+                {active && <p className="text-[13px] text-ink-soft mt-0.5">{t(st.k + "_b")}</p>}
+                {active && st.run && (st.k !== "d5" || canD5) && (
+                  <Button size="sm" className="mt-2" disabled={busy} onClick={() => st.run!()}>{t("go")} →</Button>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      {plan && (cur === 3 || cur === 4) && <PlanCard p={plan} compact />}
+    </Card>
+  );
+}

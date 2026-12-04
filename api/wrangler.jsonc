@@ -1,0 +1,17 @@
+{
+  // rinde-api: keeper cron (collects due installments) + Abroad-compatible PIX off-ramp mirror (testnet).
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "rinde-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "triggers": { "crons": ["* * * * *"] },
+  "kv_namespaces": [{ "binding": "TX", "id": "d6a76c3cd640421598f84ce42f9062f3" }],
+  "vars": {
+    "RPC_URL": "https://soroban-testnet.stellar.org",
+    "HORIZON": "https://horizon-testnet.stellar.org",
+    "TUSD_ISSUER": "GABSOASPTEDOYL5U65O4XHK24P3SZWYUFEN2KR2OYHZJK57OMRG3FK72",
+    "BRL_PER_USD": "5.40"
+  }
+  // secrets: KEEPER_SECRET, ABROAD_SECRET (wrangler secret put …)
+}

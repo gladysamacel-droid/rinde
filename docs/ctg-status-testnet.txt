@@ -1,0 +1,8 @@
+✔ Project: rinde
+
+ℹ Network: testnet (flag)
+ℹ CONTRACT    CONTRACT ID  WASM HASH  DEPLOYED  BINDINGS  DEPS
+ℹ ──────────  ───────────  ─────────  ────────  ────────  ────
+ℹ rinde       CD7AS…MXKH   ee89c457   ✓         unknown   —
+ℹ rinde_usdc  CDRHF…GFDF   ee89c457   ✓         unknown   —
+ℹ faucet      CDXRX…ITVL   36c18146   ✓         unknown   —

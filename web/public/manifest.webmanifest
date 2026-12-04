@@ -1,0 +1,2 @@
+{ "name": "Rinde", "short_name": "Rinde", "start_url": "/", "display": "standalone", "background_color": "#F5FAF6", "theme_color": "#0E9F6E",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }] }

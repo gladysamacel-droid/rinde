@@ -51,14 +51,24 @@ NOW=$(date +%s)
 ID=$(inv rinde.create_plan $PAYER $RINDE -- create_plan --payer $P --payee $S --amount $((40*U)) --period_secs 20 --count 3 --first_due $NOW --memo '"arriendo"')
 echo "▸ plan #$ID: 3 × 40 TUSD every 20 s"
 
-collect() { inv "rinde.collect" rinde-admin $RINDE -- collect --id $ID; }
+# The live keeper Worker may collect the same installment first: NotDue (#7) then just means "already done".
+collect() {
+  local out
+  if out=$(stellar contract invoke --id $RINDE --source rinde-admin --network $NET -- collect --id $ID 2>&1); then
+    local h; h=$(echo "$out" | grep -oE 'Signing transaction: [0-9a-f]{64}' | tail -1 | awk '{print $3}')
+    [ -n "$h" ] && echo "rinde.collect,$h,$(fee_of "$h")" >> "$CSV"
+    echo "$out" | tail -1
+  elif echo "$out" | grep -q 'Error(Contract, #7)'; then echo '"(keeper collected it first)"'
+  else echo "✖ collect failed:" >&2; echo "$out" >&2; exit 1; fi
+}
 wait_due() { local d; d=$(read_ next_due --id $ID | tr -d '"'); while [ "$(date +%s)" -lt $((d + 6)) ]; do sleep 2; done; }
 
 R=$(collect); echo "▸ #1 paid $R"
 wait_due; R=$(collect); echo "▸ #2 paid $R"
 wait_due; P3=$(collect); echo "▸ #3 partial: paid $P3 of $((40*U))"
-LAST=$(read_ plan --id $ID | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>console.log(JSON.parse(d).last))")
-[ "$LAST" = '["Partial"]' ] || [ "$LAST" = 'Partial' ] || { echo "✖ expected Partial, got $LAST"; exit 1; }
+PLAN=$(read_ plan --id $ID)
+echo "$PLAN" | grep -qE '"last":"?\[?"?(Partial|Failed)' || { echo "✖ expected Partial/Failed, got $PLAN"; exit 1; }
+echo "$PLAN" | grep -q '"next":2' || { echo "✖ expected to be on installment 3"; exit 1; }
 R=$(collect); echo "▸ retry with empty savings → paid $R (attempt recorded as Failed)"
 R=$(inv rinde.deposit $PAYER $RINDE -- deposit --user $P --amount $((50*U))); echo "▸ top up 50 → $R"
 R=$(collect); echo "▸ retry → paid $R"

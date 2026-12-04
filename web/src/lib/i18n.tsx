@@ -1,0 +1,181 @@
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+
+export type Lang = "es" | "pt" | "en";
+export const LANGS: { id: Lang; label: string }[] = [
+  { id: "es", label: "Español" }, { id: "pt", label: "Português" }, { id: "en", label: "English" },
+];
+
+const es = {
+  tagline: "Tu plata rinde hasta el día que pagas.",
+  s1_t: "Guarda en dólares", s1_b: "Tu saldo rinde ~12,8 % al año, como un bono del Tesoro tokenizado.",
+  s2_t: "Programa tus cuotas", s2_b: "Arriendo, colegio, la mesada de la familia: se pagan solas el día que toca.",
+  s3_t: "Saca a PIX cuando quieras", s3_b: "Retira a cualquier llave PIX en Brasil, vía Abroad.",
+  start_demo: "Probar la demo", start_demo_sub: "Sin registro", testnet: "Testnet · dinero de prueba",
+  login_wallet: "Tengo wallet", creating_wallet: "Creando tu wallet…",
+  tab_home: "Inicio", tab_plans: "Cuotas", tab_pix: "PIX", tab_more: "Más",
+  savings: "Tus ahorros", earning: "rindiendo {apy} al año", today: "+{x} desde que entraste",
+  in_wallet: "En tu wallet", deposit: "Guardar", withdraw: "Sacar", top_up: "Recargar",
+  amount: "Monto", max: "Máx.",
+  demo_title: "Prueba Rinde en 6 pasos",
+  d1: "Pide 500 dólares de prueba", d1_b: "Se crea tu cuenta y te llegan 500 TUSD.",
+  d2: "Guarda 100", d2_b: "Empiezan a rendir desde este segundo.",
+  d3: "Programa 3 cuotas de 40", d3_b: "Al Café Demo, una cada minuto. Ojo: 100 no alcanza para 120.",
+  d4: "Mira cómo se pagan solas", d4_b: "El cobrador automático cobra cada minuto. La 3ª quedará parcial.",
+  d5: "Recarga y se completa", d5_b: "Recarga 30: el siguiente intento cobra solo lo que faltaba.",
+  d6: "Saca el resto a PIX", d6_b: "Retira a una llave PIX vía Abroad.",
+  go: "Hacer", done_step: "Listo",
+  plans: "Tus cuotas", incoming: "Te pagan", new_plan: "Nueva cuota",
+  to: "¿A quién?", to_ph: "Dirección G…", every: "Cada", count: "Cuotas", first: "Primera",
+  per_min: "minuto", per_day: "día", per_month: "mes", now: "ahora", memo: "Concepto", memo_ph: "arriendo, colegio…",
+  create: "Programar", cancel: "Cancelar plan", collect_now: "Cobrar ahora",
+  st_active: "Activa", st_completed: "Completada", st_cancelled: "Cancelada",
+  o_paid: "Pagada", o_partial: "Parcial", o_failed: "Sin fondos", o_late: "Vencida", o_pending: "Pendiente",
+  of: "de", next_in: "próxima en {t}", due_now: "toca ahora", paid_total: "Pagado",
+  partial_hint: "Faltan {x}. Se reintenta solo cada minuto; recarga para completarla.",
+  failed_hint: "No había saldo. Se reintenta solo cada minuto; recarga y se cobra.",
+  no_plans: "Aún no tienes cuotas programadas.",
+  pix_title: "Sacar a PIX", pix_sub: "Vía Abroad · USDC en Stellar → reales por PIX",
+  pix_key: "Llave PIX", pix_key_ph: "email, CPF, celular…", brl: "Reales a recibir", you_send: "Envías",
+  fee: "Comisión", rate: "Cambio", quote: "Cotizar", confirm_pix: "Confirmar y enviar",
+  pix_fail_tip: "Tip: una llave con \"falla\" simula que el banco la rechaza (y ves el reembolso).",
+  ps_quote: "Cotización", ps_withdraw: "Sacar de ahorros", ps_send: "Enviar a Abroad", ps_pix: "PIX al banco",
+  AWAITING_PAYMENT: "Esperando tu envío", PROCESSING: "Procesando", PAYMENT_COMPLETED: "PIX enviado",
+  PAYMENT_FAILED: "El banco rechazó el PIX", WRONG_AMOUNT: "Monto distinto", EXPIRED: "Cotización vencida", REFUNDED: "Reembolsado a tu wallet",
+  pix_pending_send: "Sacaste de ahorros pero no se envió a Abroad. Tu plata está en tu wallet.",
+  retry_send: "Reintentar envío", back_to_savings: "Devolver a ahorros",
+  history: "Retiros PIX", new_pix: "Nuevo retiro",
+  more: "Más", account: "Cuenta", language: "Idioma", market: "Activo", contracts: "Contratos",
+  how: "Cómo funciona", copied: "Copiado", logout: "Salir",
+  working: "firmando…", done: "listo", view_tx: "Ver tx", funding: "Creando tu cuenta de prueba…", trustline: "Activando TUSD en tu cuenta…",
+  connect_first: "Conecta una wallet primero",
+  err_amount: "Monto inválido", err_savings: "No tienes tantos ahorros", err_liquidity: "El fondo no tiene liquidez ahora",
+  err_plan: "Revisa los datos de la cuota", err_noplan: "Esa cuota no existe", err_inactive: "La cuota ya no está activa",
+  err_notdue: "Todavía no toca esa cuota", err_claimed: "Ya pediste tus dólares de prueba", err_faucet_empty: "El faucet está vacío",
+  err_balance: "Saldo insuficiente", err_trust: "Falta activar el activo (trustline)",
+  usdc_note: "Mismo contrato sobre USDC de Circle. Pide USDC en faucet.circle.com.",
+};
+type Dict = typeof es;
+
+const pt: Dict = {
+  tagline: "Seu dinheiro rende até o dia de pagar.",
+  s1_t: "Guarde em dólares", s1_b: "Seu saldo rende ~12,8 % ao ano, como um título do Tesouro tokenizado.",
+  s2_t: "Programe suas parcelas", s2_b: "Aluguel, escola, a mesada da família: pagas sozinhas no dia certo.",
+  s3_t: "Saque no PIX quando quiser", s3_b: "Retire para qualquer chave PIX no Brasil, via Abroad.",
+  start_demo: "Testar a demo", start_demo_sub: "Sem cadastro", testnet: "Testnet · dinheiro de teste",
+  login_wallet: "Tenho carteira", creating_wallet: "Criando sua carteira…",
+  tab_home: "Início", tab_plans: "Parcelas", tab_pix: "PIX", tab_more: "Mais",
+  savings: "Suas economias", earning: "rendendo {apy} ao ano", today: "+{x} desde que entrou",
+  in_wallet: "Na sua carteira", deposit: "Guardar", withdraw: "Sacar", top_up: "Recarregar",
+  amount: "Valor", max: "Máx.",
+  demo_title: "Teste o Rinde em 6 passos",
+  d1: "Peça 500 dólares de teste", d1_b: "Sua conta é criada e chegam 500 TUSD.",
+  d2: "Guarde 100", d2_b: "Começam a render neste segundo.",
+  d3: "Programe 3 parcelas de 40", d3_b: "Para o Café Demo, uma por minuto. 100 não cobre 120.",
+  d4: "Veja pagarem sozinhas", d4_b: "O cobrador automático roda a cada minuto. A 3ª ficará parcial.",
+  d5: "Recarregue e completa", d5_b: "Recarregue 30: a próxima tentativa cobra só o que faltava.",
+  d6: "Saque o resto no PIX", d6_b: "Retire para uma chave PIX via Abroad.",
+  go: "Fazer", done_step: "Pronto",
+  plans: "Suas parcelas", incoming: "Te pagam", new_plan: "Nova parcela",
+  to: "Para quem?", to_ph: "Endereço G…", every: "A cada", count: "Parcelas", first: "Primeira",
+  per_min: "minuto", per_day: "dia", per_month: "mês", now: "agora", memo: "Descrição", memo_ph: "aluguel, escola…",
+  create: "Programar", cancel: "Cancelar plano", collect_now: "Cobrar agora",
+  st_active: "Ativa", st_completed: "Concluída", st_cancelled: "Cancelada",
+  o_paid: "Paga", o_partial: "Parcial", o_failed: "Sem saldo", o_late: "Vencida", o_pending: "Pendente",
+  of: "de", next_in: "próxima em {t}", due_now: "vence agora", paid_total: "Pago",
+  partial_hint: "Faltam {x}. Tenta de novo a cada minuto; recarregue para completar.",
+  failed_hint: "Não havia saldo. Tenta de novo a cada minuto; recarregue e cobra.",
+  no_plans: "Você ainda não tem parcelas programadas.",
+  pix_title: "Sacar no PIX", pix_sub: "Via Abroad · USDC na Stellar → reais por PIX",
+  pix_key: "Chave PIX", pix_key_ph: "email, CPF, celular…", brl: "Reais a receber", you_send: "Você envia",
+  fee: "Taxa", rate: "Câmbio", quote: "Cotar", confirm_pix: "Confirmar e enviar",
+  pix_fail_tip: "Dica: uma chave com \"falla\" simula recusa do banco (e você vê o reembolso).",
+  ps_quote: "Cotação", ps_withdraw: "Sacar das economias", ps_send: "Enviar à Abroad", ps_pix: "PIX ao banco",
+  AWAITING_PAYMENT: "Aguardando seu envio", PROCESSING: "Processando", PAYMENT_COMPLETED: "PIX enviado",
+  PAYMENT_FAILED: "O banco recusou o PIX", WRONG_AMOUNT: "Valor diferente", EXPIRED: "Cotação vencida", REFUNDED: "Reembolsado na sua carteira",
+  pix_pending_send: "Você sacou das economias mas não enviou à Abroad. O dinheiro está na sua carteira.",
+  retry_send: "Tentar enviar de novo", back_to_savings: "Voltar às economias",
+  history: "Saques PIX", new_pix: "Novo saque",
+  more: "Mais", account: "Conta", language: "Idioma", market: "Ativo", contracts: "Contratos",
+  how: "Como funciona", copied: "Copiado", logout: "Sair",
+  working: "assinando…", done: "pronto", view_tx: "Ver tx", funding: "Criando sua conta de teste…", trustline: "Ativando TUSD na sua conta…",
+  connect_first: "Conecte uma carteira primeiro",
+  err_amount: "Valor inválido", err_savings: "Você não tem tudo isso guardado", err_liquidity: "O fundo está sem liquidez agora",
+  err_plan: "Revise os dados da parcela", err_noplan: "Essa parcela não existe", err_inactive: "A parcela não está mais ativa",
+  err_notdue: "Essa parcela ainda não venceu", err_claimed: "Você já pediu seus dólares de teste", err_faucet_empty: "O faucet está vazio",
+  err_balance: "Saldo insuficiente", err_trust: "Falta ativar o ativo (trustline)",
+  usdc_note: "Mesmo contrato sobre USDC da Circle. Peça USDC em faucet.circle.com.",
+};
+
+const en: Dict = {
+  tagline: "Your money earns until the day you pay.",
+  s1_t: "Save in dollars", s1_b: "Your balance earns ~12.8 % a year, like a tokenized Treasury bond.",
+  s2_t: "Schedule installments", s2_b: "Rent, school, money for family: paid automatically on the due date.",
+  s3_t: "Cash out to PIX anytime", s3_b: "Withdraw to any PIX key in Brazil, via Abroad.",
+  start_demo: "Try the demo", start_demo_sub: "No sign-up", testnet: "Testnet · test money",
+  login_wallet: "I have a wallet", creating_wallet: "Creating your wallet…",
+  tab_home: "Home", tab_plans: "Plans", tab_pix: "PIX", tab_more: "More",
+  savings: "Your savings", earning: "earning {apy} a year", today: "+{x} since you joined",
+  in_wallet: "In your wallet", deposit: "Save", withdraw: "Withdraw", top_up: "Top up",
+  amount: "Amount", max: "Max",
+  demo_title: "Try Rinde in 6 steps",
+  d1: "Get 500 test dollars", d1_b: "Your account is created and 500 TUSD arrive.",
+  d2: "Save 100", d2_b: "They start earning this very second.",
+  d3: "Schedule 3 × 40", d3_b: "To Demo Café, one per minute. Note: 100 doesn't cover 120.",
+  d4: "Watch them pay themselves", d4_b: "The keeper collects every minute. The 3rd will be partial.",
+  d5: "Top up and it completes", d5_b: "Top up 30: the next attempt charges only what was missing.",
+  d6: "Cash out the rest to PIX", d6_b: "Withdraw to a PIX key via Abroad.",
+  go: "Do it", done_step: "Done",
+  plans: "Your plans", incoming: "Paying you", new_plan: "New plan",
+  to: "To whom?", to_ph: "G… address", every: "Every", count: "Installments", first: "First",
+  per_min: "minute", per_day: "day", per_month: "month", now: "now", memo: "Concept", memo_ph: "rent, school…",
+  create: "Schedule", cancel: "Cancel plan", collect_now: "Collect now",
+  st_active: "Active", st_completed: "Completed", st_cancelled: "Cancelled",
+  o_paid: "Paid", o_partial: "Partial", o_failed: "No funds", o_late: "Late", o_pending: "Pending",
+  of: "of", next_in: "next in {t}", due_now: "due now", paid_total: "Paid",
+  partial_hint: "{x} missing. Retries every minute; top up to complete it.",
+  failed_hint: "No balance. Retries every minute; top up and it's collected.",
+  no_plans: "No installments scheduled yet.",
+  pix_title: "Cash out to PIX", pix_sub: "Via Abroad · USDC on Stellar → reais over PIX",
+  pix_key: "PIX key", pix_key_ph: "email, CPF, phone…", brl: "Reais to receive", you_send: "You send",
+  fee: "Fee", rate: "Rate", quote: "Get quote", confirm_pix: "Confirm and send",
+  pix_fail_tip: "Tip: a key containing \"falla\" simulates a bank rejection (and you see the refund).",
+  ps_quote: "Quote", ps_withdraw: "Withdraw from savings", ps_send: "Send to Abroad", ps_pix: "PIX to bank",
+  AWAITING_PAYMENT: "Waiting for your transfer", PROCESSING: "Processing", PAYMENT_COMPLETED: "PIX sent",
+  PAYMENT_FAILED: "Bank rejected the PIX", WRONG_AMOUNT: "Wrong amount", EXPIRED: "Quote expired", REFUNDED: "Refunded to your wallet",
+  pix_pending_send: "You withdrew from savings but it wasn't sent to Abroad. The money is in your wallet.",
+  retry_send: "Retry sending", back_to_savings: "Back to savings",
+  history: "PIX withdrawals", new_pix: "New withdrawal",
+  more: "More", account: "Account", language: "Language", market: "Asset", contracts: "Contracts",
+  how: "How it works", copied: "Copied", logout: "Log out",
+  working: "signing…", done: "done", view_tx: "View tx", funding: "Creating your test account…", trustline: "Enabling TUSD on your account…",
+  connect_first: "Connect a wallet first",
+  err_amount: "Invalid amount", err_savings: "You don't have that much saved", err_liquidity: "The fund has no liquidity right now",
+  err_plan: "Check the plan details", err_noplan: "That plan doesn't exist", err_inactive: "The plan is no longer active",
+  err_notdue: "That installment isn't due yet", err_claimed: "You already got your test dollars", err_faucet_empty: "The faucet is empty",
+  err_balance: "Insufficient balance", err_trust: "Asset not enabled (trustline)",
+  usdc_note: "Same contract on Circle USDC. Get USDC at faucet.circle.com.",
+};
+
+const DICTS: Record<Lang, Dict> = { es, pt, en };
+export type Key = keyof Dict;
+export const locale = (l: Lang) => (l === "pt" ? "pt-BR" : l === "en" ? "en-US" : "es-CO");
+
+type Ctx = { lang: Lang; setLang: (l: Lang) => void; t: (k: Key | string, p?: Record<string, string | number>) => string };
+const C = createContext<Ctx>(null!);
+export const useI18n = () => useContext(C);
+
+export function I18nProvider({ children }: { children: ReactNode }) {
+  const [lang, setLang] = useState<Lang>(() => {
+    const s = localStorage.getItem("rinde.lang") as Lang | null;
+    if (s) return s;
+    const n = navigator.language.slice(0, 2);
+    return n === "pt" ? "pt" : n === "en" ? "en" : "es";
+  });
+  useEffect(() => { localStorage.setItem("rinde.lang", lang); document.documentElement.lang = lang; }, [lang]);
+  const t: Ctx["t"] = (k, p) => {
+    let s = (DICTS[lang] as Record<string, string>)[k] ?? (es as Record<string, string>)[k] ?? k;
+    if (p) for (const [a, b] of Object.entries(p)) s = s.replace(`{${a}}`, String(b));
+    return s;
+  };
+  return <C.Provider value={{ lang, setLang, t }}>{children}</C.Provider>;
+}
