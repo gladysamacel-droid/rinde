@@ -19,10 +19,12 @@
      Simulated PIX rail: a PIX key containing "falla"/"fail" is rejected by the "bank", which
      triggers an automatic on-chain refund — that's the failed-payment path for the demo.
 
-  3) Rate oracle (every 10 min): reads the live rates of the real yield sources and writes them to
-     rinde.set_rates / rinde_usdc.set_rates. GET /rates shows them.
-       Etherfuse USTRY / CETES / TESOURO  ← api.etherfuse.com/lookup/tokens/cost (current_basis_points, public)
-       Blend USDC (mainnet pool)           ← yields.llama.fi pool ecf788e3-… (apy)
+  3) Rate oracle (every 10 min): writes each strategy's rate with set_rates on every market. GET /rates.
+       Etherfuse USTRY / CETES / TESOURO ← api.etherfuse.com/lookup/tokens/cost (current_basis_points).
+         Rate-tracking only: on testnet the investment is simulated (reserve-paid).
+       Blend USDC (live) ← computed from the Blend TESTNET pool's own reserve state (utilization, rate
+         curve, ir_mod, backstop take). Display only: the savings' value comes from the real pool position.
+         The Blend mainnet USDC APY (DefiLlama) is reported alongside for reference.
 */
 import {
   Account, Asset, Contract, Keypair, Memo, Networks, Operation, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr,
@@ -36,7 +38,12 @@ interface Env {
 
 const NET = Networks.TESTNET;
 const RINDE = artifacts.networks.testnet.contracts.rinde.contractId;
-const RINDE_USDC = artifacts.networks.testnet.contracts.rinde_usdc.contractId;
+const C = artifacts.networks.testnet.contracts as Record<string, { contractId: string }>;
+const RINDE_USDC = C.rinde_usdc.contractId;
+const RINDE_BLEND = C.rinde_blend.contractId;
+const MARKETS = [RINDE, RINDE_USDC, RINDE_BLEND];
+const BLEND_POOL = "CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF";
+const BLEND_USDC = "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU";
 const FEE_BPS = 50;          // 0.5 %
 const FEE_FIXED = 0.1;       // + 0.10 USD
 const QUOTE_TTL = 10 * 60_000;
@@ -55,52 +62,70 @@ type Tx = {
 };
 
 // ---------------- rate oracle ----------------
-// Same order as the strategies in caatinga.config.ts.
-const SOURCES = [
-  { name: "Etherfuse USTRY", src: "etherfuse", symbol: "USTRY" },
-  { name: "Etherfuse CETES", src: "etherfuse", symbol: "CETES" },
-  { name: "Etherfuse TESOURO", src: "etherfuse", symbol: "TESOURO" },
-  { name: "Blend USDC", src: "blend", pool: "ecf788e3-d2ef-4fdd-9ece-8a2d96226ddf" },
-] as const;
+type Rate = { name: string; bps: number; source: string };
 
-async function liveRates(): Promise<{ name: string; bps: number; source: string }[]> {
-  const [ef, ll] = await Promise.all([
+/** Blend v2 supply APR of the testnet USDC reserve, from the pool's own state (same curve as the pool). */
+async function blendTestnetBps(server: rpc.Server, from: string): Promise<number> {
+  const call = async (fn: string, args: xdr.ScVal[] = []) => scValToNative(((await server.simulateTransaction(
+    new TransactionBuilder(new Account(from, "0"), { fee: "100", networkPassphrase: NET })
+      .addOperation(new Contract(BLEND_POOL).call(fn, ...args)).setTimeout(30).build())) as rpc.Api.SimulateTransactionSuccessResponse).result!.retval);
+  const [res, cfg] = await Promise.all([call("get_reserve", [nativeToScVal(BLEND_USDC, { type: "address" })]), call("get_config")]);
+  const c = res.config, d = res.data, k = 1e7;
+  const util = (Number(d.d_supply) * Number(d.d_rate)) / (Number(d.b_supply) * Number(d.b_rate));
+  const U = c.util / k, base = c.r_base / k, r1 = c.r_one / k, r2 = c.r_two / k, r3 = c.r_three / k, mod = Number(d.ir_mod) / k;
+  const borrow = util <= U ? mod * (base + r1 * (util / U))
+    : util <= 0.95 ? mod * (base + r1 + r2 * ((util - U) / (0.95 - U)))
+    : mod * (base + r1 + r2) + r3 * ((util - 0.95) / 0.05);
+  return Math.round(borrow * util * (1 - Number(cfg.bstop_rate) / k) * 10_000);
+}
+
+async function liveRates(server: rpc.Server, from: string): Promise<{ rates: Rate[]; blend_mainnet_bps: number | null }> {
+  const [ef, ll, bt] = await Promise.all([
     fetch("https://api.etherfuse.com/lookup/tokens/cost").then((r) => r.json() as Promise<Record<string, { current_basis_points: number }>>),
-    fetch("https://yields.llama.fi/pools").then((r) => r.json() as Promise<{ data: { pool: string; apy: number }[] }>),
+    fetch("https://yields.llama.fi/pools").then((r) => r.json() as Promise<{ data: { pool: string; apy: number }[] }>).catch(() => null),
+    blendTestnetBps(server, from),
   ]);
-  return SOURCES.map((s) => s.src === "etherfuse"
-    ? { name: s.name, bps: Math.round(ef[s.symbol].current_basis_points), source: "api.etherfuse.com/lookup/tokens/cost" }
-    : { name: s.name, bps: Math.round(ll.data.find((p) => p.pool === s.pool)!.apy * 100), source: "yields.llama.fi (Blend v2 mainnet pool)" });
+  const ef_ = (sym: string, name: string): Rate => ({ name, bps: Math.round(ef[sym].current_basis_points), source: "api.etherfuse.com/lookup/tokens/cost (rate only; investment simulated on testnet)" });
+  const main = ll?.data.find((p) => p.pool === "ecf788e3-d2ef-4fdd-9ece-8a2d96226ddf")?.apy;
+  return {
+    rates: [
+      { name: "Blend USDC", bps: bt, source: `Blend testnet pool ${BLEND_POOL} (live: savings are supplied to it)` },
+      ef_("USTRY", "Etherfuse USTRY"), ef_("CETES", "Etherfuse CETES"), ef_("TESOURO", "Etherfuse TESOURO"),
+    ],
+    blend_mainnet_bps: main == null ? null : Math.round(main * 100),
+  };
 }
 
 async function syncRates(env: Env) {
   const server = new rpc.Server(env.RPC_URL);
   const kp = Keypair.fromSecret(env.KEEPER_SECRET);
-  const rates = await liveRates();
+  const { rates, blend_mainnet_bps } = await liveRates(server, kp.publicKey());
   if (rates.some((r) => !Number.isFinite(r.bps) || r.bps < 0 || r.bps > 5000)) throw new Error("rate out of range " + JSON.stringify(rates));
-  const arg = nativeToScVal(rates.map((r) => nativeToScVal(r.bps, { type: "u32" })));
   const out: Record<string, string> = {};
-  for (const id of [RINDE, RINDE_USDC]) {
-    const cur = scValToNative((await server.simulateTransaction(new TransactionBuilder(new Account(kp.publicKey(), "0"), { fee: "100", networkPassphrase: NET })
-      .addOperation(new Contract(id).call("strategies")).setTimeout(30).build()) as rpc.Api.SimulateTransactionSuccessResponse).result!.retval) as { rate_bps: number }[];
-    if (cur.every((c, i) => c.rate_bps === rates[i].bps)) { out[id] = "unchanged"; continue; }
+  for (const id of MARKETS) {
+    const cur = scValToNative(((await server.simulateTransaction(new TransactionBuilder(new Account(kp.publicKey(), "0"), { fee: "100", networkPassphrase: NET })
+      .addOperation(new Contract(id).call("strategies")).setTimeout(30).build())) as rpc.Api.SimulateTransactionSuccessResponse).result!.retval) as { name: string; rate_bps: number }[];
+    const next = cur.map((c) => rates.find((r) => r.name === c.name)?.bps ?? c.rate_bps);
+    if (cur.every((c, i) => c.rate_bps === next[i])) { out[id] = "unchanged"; continue; }
+    const arg = xdr.ScVal.scvVec(next.map((b) => nativeToScVal(b, { type: "u32" })));
     let tx = new TransactionBuilder(await server.getAccount(kp.publicKey()), { fee: "1000000", networkPassphrase: NET })
-      .addOperation(new Contract(id).call("set_rates", xdr.ScVal.scvVec(arg.vec()!))).setTimeout(60).build();
+      .addOperation(new Contract(id).call("set_rates", arg)).setTimeout(60).build();
     tx = await server.prepareTransaction(tx);
     tx.sign(kp);
     const sent = await server.sendTransaction(tx);
     await waitTx(server, sent.hash);
     out[id] = sent.hash;
   }
-  await env.TX.put("rates", JSON.stringify({ at: Date.now(), rates, txs: out }));
-  return { rates, txs: out };
+  const r = { at: Date.now(), rates, blend_mainnet_bps, txs: out };
+  await env.TX.put("rates", JSON.stringify(r));
+  return r;
 }
 
 // ---------------- keeper ----------------
 
-async function sim(server: rpc.Server, fn: string, args: xdr.ScVal[], from: string) {
+async function sim(server: rpc.Server, fn: string, args: xdr.ScVal[], from: string, id = RINDE) {
   const tx = new TransactionBuilder(new Account(from, "0"), { fee: "100", networkPassphrase: NET })
-    .addOperation(new Contract(RINDE).call(fn, ...args)).setTimeout(30).build();
+    .addOperation(new Contract(id).call(fn, ...args)).setTimeout(30).build();
   const s = await server.simulateTransaction(tx);
   if (rpc.Api.isSimulationError(s)) throw new Error(s.error);
   return scValToNative(s.result!.retval);
@@ -109,29 +134,31 @@ async function sim(server: rpc.Server, fn: string, args: xdr.ScVal[], from: stri
 async function keep(env: Env) {
   const server = new rpc.Server(env.RPC_URL);
   const kp = Keypair.fromSecret(env.KEEPER_SECRET);
-  const n = Number(await sim(server, "plans_count", [], kp.publicKey()));
   const now = Math.floor(Date.now() / 1000);
-  const done: { id: number; hash?: string; error?: string }[] = [];
+  const done: { market: string; id: number; hash?: string; error?: string }[] = [];
+  for (const M of [RINDE, RINDE_BLEND]) {
+  const n = Number(await sim(server, "plans_count", [], kp.publicKey(), M));
   for (let id = Math.max(0, n - 200); id < n; id++) {
     const u32 = nativeToScVal(id, { type: "u32" });
-    const due = Number(await sim(server, "next_due", [u32], kp.publicKey()));
+    const due = Number(await sim(server, "next_due", [u32], kp.publicKey(), M));
     if (!due || due > now) continue;
-    const p = await sim(server, "plan", [u32], kp.publicKey());
+    const p = await sim(server, "plan", [u32], kp.publicKey(), M);
     // Don't burn fees on a payer with nothing saved: an empty attempt is already recorded as Failed.
     // As soon as they top up, savings > 0 and the next tick collects again.
-    const sv = await sim(server, "savings", [nativeToScVal(p.payer, { type: "address" })], kp.publicKey());
-    if (BigInt(sv.value) === 0n && JSON.stringify(p.last).includes("Failed")) { done.push({ id, error: "skip: payer has no savings" }); continue; }
+    const sv = await sim(server, "savings", [nativeToScVal(p.payer, { type: "address" })], kp.publicKey(), M);
+    if (BigInt(sv.value) === 0n && JSON.stringify(p.last).includes("Failed")) { done.push({ market: M, id, error: "skip: payer has no savings" }); continue; }
     try {
       let tx = new TransactionBuilder(await server.getAccount(kp.publicKey()), { fee: "1000000", networkPassphrase: NET })
-        .addOperation(new Contract(RINDE).call("collect", u32)).setTimeout(60).build();
+        .addOperation(new Contract(M).call("collect", u32)).setTimeout(60).build();
       tx = await server.prepareTransaction(tx);
       tx.sign(kp);
       const sent = await server.sendTransaction(tx);
       await waitTx(server, sent.hash);
-      done.push({ id, hash: sent.hash });
+      done.push({ market: M, id, hash: sent.hash });
     } catch (e) {
-      done.push({ id, error: String(e).slice(0, 120) + (p?.last ? ` (last ${JSON.stringify(p.last)})` : "") });
+      done.push({ market: M, id, error: String(e).slice(0, 120) + (p?.last ? ` (last ${JSON.stringify(p.last)})` : "") });
     }
+  }
   }
   const pix = await settlePixPlans(env, server, kp.publicKey());
   return { collected: done, pix };
@@ -191,7 +218,11 @@ async function settlePixPlans(env: Env, server: rpc.Server, from: string) {
       rec.seen = String(p.total_paid);
       await env.TX.put(k.name, JSON.stringify(rec));
       out.push({ id: rec.id, usd: delta, status: po.status });
-    } catch (e) { out.push({ id: rec.id, error: String(e).slice(0, 100) }); }
+    } catch (e) {
+      // Plan no longer exists (contract redeployed): drop the stale record.
+      if (String(e).includes("Error(Contract, #5)")) { await env.TX.delete(k.name); continue; }
+      out.push({ id: rec.id, error: String(e).slice(0, 100) });
+    }
   }
   return out;
 }
@@ -346,7 +377,7 @@ export default {
       if (req.method === "GET" && m) return await getRoute(env, m[1]);
       if (req.method === "POST" && url.pathname === "/keeper") return json(await keep(env));
       if (req.method === "POST" && url.pathname === "/rates") return json(await syncRates(env));
-      if (req.method === "GET" && url.pathname === "/rates") return json(JSON.parse((await env.TX.get("rates")) ?? "null") ?? { rates: await liveRates() });
+      if (req.method === "GET" && url.pathname === "/rates") return json(JSON.parse((await env.TX.get("rates")) ?? "null") ?? (await syncRates(env)));
       if (req.method === "POST" && url.pathname === "/pix-plan") return await registerPixPlan(req, env);
       const pp = url.pathname.match(/^\/pix-plan\/(\d+)$/);
       if (req.method === "GET" && pp) return await pixPlanRoute(env, pp[1]);

@@ -15,7 +15,7 @@ export type Plan = {
   due: number; late: boolean; receipts: { n: number; due: bigint; paid_at: bigint; amount: bigint; attempts: number }[];
 };
 
-export type Strategy = { name: string; rate_bps: number; nav: bigint };
+export type Strategy = { name: string; rate_bps: number; nav: bigint; live: boolean };
 
 export type Snap = {
   strategies?: Strategy[]; choice?: number;
@@ -52,7 +52,7 @@ async function loadPlan(rinde: string, id: number, me: string): Promise<Plan | n
 export function RindeProvider({ children }: { children: ReactNode }) {
   const w = useWallet();
   const { t } = useI18n();
-  const [mk, setMk] = useState<MarketId>(new URLSearchParams(location.search).get("m") === "usdc" ? "usdc" : "tusd");
+  const [mk, setMk] = useState<MarketId>((["usdc", "blend"] as const).find((m) => m === new URLSearchParams(location.search).get("m")) ?? "tusd");
   const [s, setS] = useState<Snap>({ readAt: Date.now(), out: [], inc: [] });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -68,7 +68,7 @@ export function RindeProvider({ children }: { children: ReactNode }) {
         safeRead<Strategy[]>(M.rinde, "strategies"), safeRead<bigint>(M.rinde, "liquidity"),
         me ? safeRead<number>(M.rinde, "strategy_of", [v.addr(me)], me) : 0,
       ]);
-      const strategies = (raw ?? []).map((x) => ({ name: String(x.name), rate_bps: Number(x.rate_bps), nav: BigInt(x.nav) }));
+      const strategies = (raw ?? []).map((x) => ({ name: String(x.name), rate_bps: Number(x.rate_bps), nav: BigInt(x.nav), live: !!x.live }));
       const choice = Number(ch ?? 0);
       const nav = strategies[choice]?.nav ?? null, apy = strategies[choice]?.rate_bps ?? null;
       let mine: Partial<Snap> = { out: [], inc: [] };
@@ -79,7 +79,7 @@ export function RindeProvider({ children }: { children: ReactNode }) {
           safeRead<{ shares: bigint; value: bigint }>(M.rinde, "savings", [a], me),
           exists ? safeRead<bigint>(M.asset.sac, "balance", [a], me) : null,
           exists ? hasTrust(me, M.asset) : false,
-          safeRead<boolean>(FAUCET, "claimed", [a], me),
+          safeRead<boolean>(M.faucet ?? FAUCET, "claimed", [a], me),
           safeRead<number[]>(M.rinde, "outgoing", [a], me), safeRead<number[]>(M.rinde, "incoming", [a], me),
         ]);
         const plans = async (ids: number[] | null) =>

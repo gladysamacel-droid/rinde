@@ -110,7 +110,7 @@ function TopBar() {
       <div className="flex items-center gap-2">
         <button onClick={() => setHow(true)} aria-label={t("how")} className="size-9 rounded-full bg-card shadow-[var(--shadow-soft)] font-bold text-ink-soft">?</button>
         <div className="flex rounded-full bg-card shadow-[var(--shadow-soft)] p-1" aria-label={t("market")}>
-          {(["tusd", "usdc"] as const).map((m) => (
+          {(["tusd", "usdc", "blend"] as const).map((m) => (
             <button key={m} onClick={() => setMk(m)} className={cn("h-7 px-3 rounded-full text-[12px] font-bold", mk === m ? "bg-ink text-paper" : "text-ink-soft")}>{m.toUpperCase()}</button>
           ))}
         </div>

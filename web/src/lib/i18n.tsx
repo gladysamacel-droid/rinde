@@ -7,7 +7,7 @@ export const LANGS: { id: Lang; label: string }[] = [
 
 const es = {
   tagline: "Tu plata rinde hasta el día que pagas.",
-  s1_t: "Guarda en dólares", s1_b: "Tu saldo rinde a la mejor tasa del momento — bonos Etherfuse o Blend — y cambias cuando quieras.",
+  s1_t: "Guarda en dólares", s1_b: "Elige dónde rinde: el pool de préstamos de Blend (real en testnet) o la tasa de los bonos Etherfuse. Cambias cuando quieras.",
   s2_t: "Programa tus cuotas", s2_b: "El arriendo en Brasil, el colegio, la mesada: llegan solos por PIX el día que toca.",
   s3_t: "Saca a PIX cuando quieras", s3_b: "Retira a cualquier llave PIX en Brasil, vía Abroad.",
   start_demo: "Probar la demo", start_demo_sub: "Sin registro", testnet: "Testnet · dinero de prueba",
@@ -16,8 +16,10 @@ const es = {
   yield_src: "Dónde rinde tu plata", rates_live: "tasas reales, al día", best: "MEJOR", current: "Actual", switch: "Cambiar",
   switch_to: "Mover a {x}", better_hint: "Hoy rinde más {x} ({r}). Un toque y tus ahorros se mueven, sin perder nada.",
   src_ustry: "Bonos del Tesoro de EE. UU. · en dólares", src_cetes: "Bonos de México · en pesos (riesgo cambiario)",
-  src_tesouro: "Tesouro de Brasil · en reales (riesgo cambiario)", src_blend: "Préstamos USDC en Blend · tasa variable",
-  yield_note: "Las tasas vienen de Etherfuse y Blend en vivo. En testnet el dinero no se invierte de verdad.",
+  src_tesouro: "Tesouro de Brasil · en reales (riesgo cambiario)", src_blend: "Préstamos USDC en Blend · tasa variable del pool",
+  yield_note: "Tasas reales de Etherfuse; en testnet la inversión es simulada. Para rendimiento real on-chain, usa el mercado BLEND (arriba).",
+  yield_note_blend: "Blend: tus USDC están de verdad en el pool de Blend testnet y ganan su interés. Etherfuse: tasa real, inversión simulada en testnet.",
+  tag_live: "Real · pool Blend testnet ↗", tag_sim: "Tasa real · inversión simulada", blend_faucet: "Pedir 50 USDC (Blend testnet)",
   savings: "Tus ahorros", earning: "rindiendo {apy} al año", today: "+{x} desde que entraste",
   in_wallet: "En tu wallet", deposit: "Guardar", withdraw: "Sacar", top_up: "Recargar",
   amount: "Monto", max: "Máx.",
@@ -64,7 +66,7 @@ type Dict = typeof es;
 
 const pt: Dict = {
   tagline: "Seu dinheiro rende até o dia de pagar.",
-  s1_t: "Guarde em dólares", s1_b: "Seu saldo rende à melhor taxa do momento — títulos Etherfuse ou Blend — e você troca quando quiser.",
+  s1_t: "Guarde em dólares", s1_b: "Escolha onde rende: o pool de empréstimos da Blend (real na testnet) ou a taxa dos títulos Etherfuse. Troque quando quiser.",
   s2_t: "Programe suas parcelas", s2_b: "Aluguel, escola, a mesada da família: chegam sozinhos por PIX no dia certo.",
   s3_t: "Saque no PIX quando quiser", s3_b: "Retire para qualquer chave PIX no Brasil, via Abroad.",
   start_demo: "Testar a demo", start_demo_sub: "Sem cadastro", testnet: "Testnet · dinheiro de teste",
@@ -74,7 +76,9 @@ const pt: Dict = {
   switch_to: "Mover para {x}", better_hint: "Hoje {x} rende mais ({r}). Um toque e suas economias mudam, sem perder nada.",
   src_ustry: "Títulos do Tesouro dos EUA · em dólares", src_cetes: "Títulos do México · em pesos (risco cambial)",
   src_tesouro: "Tesouro do Brasil · em reais (risco cambial)", src_blend: "Empréstimos USDC na Blend · taxa variável",
-  yield_note: "As taxas vêm ao vivo da Etherfuse e da Blend. Na testnet o dinheiro não é investido de verdade.",
+  yield_note: "Taxas reais da Etherfuse; na testnet o investimento é simulado. Para rendimento real on-chain, use o mercado BLEND (acima).",
+  yield_note_blend: "Blend: seus USDC estão de verdade no pool Blend testnet e ganham os juros dele. Etherfuse: taxa real, investimento simulado na testnet.",
+  tag_live: "Real · pool Blend testnet ↗", tag_sim: "Taxa real · investimento simulado", blend_faucet: "Pedir 50 USDC (Blend testnet)",
   savings: "Suas economias", earning: "rendendo {apy} ao ano", today: "+{x} desde que entrou",
   in_wallet: "Na sua carteira", deposit: "Guardar", withdraw: "Sacar", top_up: "Recarregar",
   amount: "Valor", max: "Máx.",
@@ -120,7 +124,7 @@ const pt: Dict = {
 
 const en: Dict = {
   tagline: "Your money earns until the day you pay.",
-  s1_t: "Save in dollars", s1_b: "Your balance earns at the best live rate — Etherfuse bonds or Blend — and you can switch anytime.",
+  s1_t: "Save in dollars", s1_b: "Pick where it earns: Blend's lending pool (live on testnet) or the rate of Etherfuse bonds. Switch anytime.",
   s2_t: "Schedule installments", s2_b: "Rent in Brazil, school, money for family: delivered by PIX on the due date.",
   s3_t: "Cash out to PIX anytime", s3_b: "Withdraw to any PIX key in Brazil, via Abroad.",
   start_demo: "Try the demo", start_demo_sub: "No sign-up", testnet: "Testnet · test money",
@@ -130,7 +134,9 @@ const en: Dict = {
   switch_to: "Move to {x}", better_hint: "{x} earns more today ({r}). One tap moves your savings, nothing lost.",
   src_ustry: "US Treasury bills · in dollars", src_cetes: "Mexican bonds · in pesos (FX risk)",
   src_tesouro: "Brazilian Tesouro · in reais (FX risk)", src_blend: "USDC lending on Blend · variable rate",
-  yield_note: "Rates come live from Etherfuse and Blend. On testnet the money isn't actually invested.",
+  yield_note: "Real Etherfuse rates; on testnet the investment is simulated. For real on-chain yield, use the BLEND market (top).",
+  yield_note_blend: "Blend: your USDC really sits in the Blend testnet pool and earns its interest. Etherfuse: real rate, investment simulated on testnet.",
+  tag_live: "Live · Blend testnet pool ↗", tag_sim: "Real rate · simulated investment", blend_faucet: "Get 50 USDC (Blend testnet)",
   savings: "Your savings", earning: "earning {apy} a year", today: "+{x} since you joined",
   in_wallet: "In your wallet", deposit: "Save", withdraw: "Withdraw", top_up: "Top up",
   amount: "Amount", max: "Max",

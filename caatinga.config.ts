@@ -4,13 +4,22 @@ import { defineConfig } from "@caatinga/core";
 const ADMIN = "rinde-admin";
 // The keeper Worker's key also syncs strategy rates from the real sources.
 const ORACLE = "rinde-keeper";
-// Yield strategies a saver can switch between. Initial rates (bps) = live values on 2026-12-05;
-// the keeper re-syncs them every 10 min from Etherfuse /lookup/tokens/cost and Blend (DefiLlama).
-// deployArgs only take string | number | boolean, so Vec args go as JSON strings (the Stellar CLI
-// parses them) — see FRICTION_LOG.md.
-const STRATEGIES = {
-  names: JSON.stringify(["Etherfuse USTRY", "Etherfuse CETES", "Etherfuse TESOURO", "Blend USDC"]),
-  rates_bps: JSON.stringify([355, 534, 1188, 199]),
+// Blend v2 TestnetV2 lending pool and its USDC reserve (blend-capital/blend-utils testnet.contracts.json).
+const BLEND_POOL = "CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF";
+const BLEND_USDC = "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU";
+// Yield strategies a saver can switch between. deployArgs only take string | number | boolean, so
+// Vec args go as JSON strings (the Stellar CLI parses them) — see FRICTION_LOG.md.
+//  - Etherfuse USTRY/CETES/TESOURO: rate-tracking. The oracle (keeper) syncs the real rate from
+//    api.etherfuse.com every 10 min; the investment itself is simulated (reserve-paid) on testnet.
+//  - Blend USDC: LIVE. Savings are supplied to the Blend testnet pool; yield = the pool's interest.
+const ETHERFUSE = ["Etherfuse USTRY", "Etherfuse CETES", "Etherfuse TESOURO"];
+const EF_RATES = [355, 534, 1188];
+const RATE_ONLY = { names: JSON.stringify(ETHERFUSE), rates_bps: JSON.stringify(EF_RATES), live: JSON.stringify([false, false, false]) };
+const WITH_BLEND = {
+  names: JSON.stringify(["Blend USDC", ...ETHERFUSE]),
+  rates_bps: JSON.stringify([0, ...EF_RATES]),
+  live: JSON.stringify([true, false, false, false]),
+  blend_pool: JSON.stringify(BLEND_POOL), // Option<Address>: the CLI wants JSON here too
 };
 // TUSD: a classic Stellar asset (code TUSD, issuer rinde-issuer) exposed to Soroban through its
 // Stellar Asset Contract (SAC). Created by scripts/setup-asset.sh — this is its SAC id.
@@ -27,13 +36,25 @@ export default defineConfig({
     rinde: {
       path: "./contracts/rinde",
       wasm: wasm("rinde"),
-      deployArgs: { admin: ADMIN, oracle: ORACLE, token: TUSD_SAC, ...STRATEGIES, grace_secs: 120 },
+      deployArgs: { admin: ADMIN, oracle: ORACLE, token: TUSD_SAC, ...RATE_ONLY, grace_secs: 120 },
     },
     // Same WASM on Circle USDC: proves the contract settles any SAC asset.
     rinde_usdc: {
       path: "./contracts/rinde",
       wasm: wasm("rinde"),
-      deployArgs: { admin: ADMIN, oracle: ORACLE, token: CIRCLE_USDC, ...STRATEGIES, grace_secs: 120 },
+      deployArgs: { admin: ADMIN, oracle: ORACLE, token: CIRCLE_USDC, ...RATE_ONLY, grace_secs: 120 },
+    },
+    // Same WASM on Blend's testnet USDC: here savings really go into the Blend pool by default.
+    rinde_blend: {
+      path: "./contracts/rinde",
+      wasm: wasm("rinde"),
+      deployArgs: { admin: ADMIN, oracle: ORACLE, token: BLEND_USDC, ...WITH_BLEND, grace_secs: 120 },
+    },
+    // 50 Blend-testnet USDC once per address (stocked by scripts/deploy.sh).
+    faucet_blend: {
+      path: "./contracts/faucet",
+      wasm: wasm("faucet"),
+      deployArgs: { token: BLEND_USDC, amount: 500000000 },
     },
     // 500 TUSD once per address.
     faucet: {
@@ -47,8 +68,9 @@ export default defineConfig({
     { contract: "rinde", method: "fund_reserve", args: { from: "${source.address}", amount: 1000000000000 } },
   ],
   postDeployRead: [
-    { contract: "rinde", method: "version", expect: "2" },
-    { contract: "rinde_usdc", method: "version", expect: "2" },
+    { contract: "rinde", method: "version", expect: "3" },
+    { contract: "rinde_usdc", method: "version", expect: "3" },
+    { contract: "rinde_blend", method: "blend_pool", expect: `"${BLEND_POOL}"` },
     { contract: "faucet", method: "amount", expect: "\"5000000000\"" },
   ],
   networks: {

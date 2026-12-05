@@ -25,7 +25,7 @@ fn setup<'a>() -> T<'a> {
     let sac_id = env.register_stellar_asset_contract_v2(admin.clone()).address();
     let names = soroban_sdk::vec![&env, String::from_str(&env, "Etherfuse TESOURO"), String::from_str(&env, "Blend USDC")];
     let rates = soroban_sdk::vec![&env, 1276u32, 200u32];
-    let id = env.register(Rinde, (admin.clone(), admin.clone(), sac_id.clone(), names, rates, 300u64));
+    let id = env.register(Rinde, (admin.clone(), admin.clone(), sac_id.clone(), names, rates, soroban_sdk::vec![&env, false, false], None::<Address>, 300u64));
     let c = RindeClient::new(&env, &id);
     let tok = TokenClient::new(&env, &sac_id);
     let sac = StellarAssetClient::new(&env, &sac_id);
@@ -179,3 +179,118 @@ fn switch_strategy_keeps_value_and_changes_rate() {
     t.c.withdraw(&t.payer, &v, &t.payer);
     assert_eq!(t.c.savings(&t.payer).shares, 0);
 }
+
+// ---------- Blend live strategy against a mock Blend v2 pool (same interface as the real one) ----------
+mod mock_pool {
+    use crate::blend::*;
+    use soroban_sdk::{contract, contractimpl, symbol_short, token, Address, Env, Map, Vec};
+
+    #[contract]
+    pub struct MockPool;
+
+    #[contractimpl]
+    impl MockPool {
+        pub fn init(env: Env, asset: Address) {
+            env.storage().instance().set(&symbol_short!("asset"), &asset);
+            env.storage().instance().set(&symbol_short!("rate"), &B_RATE_SCALE);
+        }
+        /// Simulate interest: the b_rate grows.
+        pub fn set_b_rate(env: Env, r: i128) {
+            env.storage().instance().set(&symbol_short!("rate"), &r);
+        }
+        pub fn get_reserve(env: Env, asset: Address) -> Reserve {
+            let b_rate: i128 = env.storage().instance().get(&symbol_short!("rate")).unwrap();
+            Reserve {
+                asset,
+                config: ReserveConfig { index: 3, decimals: 7, c_factor: 0, l_factor: 0, util: 0, max_util: 0, r_base: 0,
+                    r_one: 0, r_two: 0, r_three: 0, reactivity: 0, supply_cap: i128::MAX, enabled: true },
+                data: ReserveData { d_rate: B_RATE_SCALE, b_rate, ir_mod: 0, b_supply: 0, d_supply: 0, backstop_credit: 0, last_time: 0 },
+                scalar: 10_000_000,
+            }
+        }
+        pub fn get_positions(env: Env, address: Address) -> Positions {
+            let b: i128 = env.storage().persistent().get(&address).unwrap_or(0);
+            let mut supply = Map::new(&env);
+            if b > 0 {
+                supply.set(3u32, b);
+            }
+            Positions { liabilities: Map::new(&env), collateral: Map::new(&env), supply }
+        }
+        pub fn submit(env: Env, from: Address, spender: Address, to: Address, requests: Vec<Request>) -> Positions {
+            spender.require_auth();
+            from.require_auth();
+            let asset: Address = env.storage().instance().get(&symbol_short!("asset")).unwrap();
+            let rate: i128 = env.storage().instance().get(&symbol_short!("rate")).unwrap();
+            let tok = token::Client::new(&env, &asset);
+            let mut b: i128 = env.storage().persistent().get(&from).unwrap_or(0);
+            for r in requests.iter() {
+                if r.request_type == SUPPLY {
+                    tok.transfer(&spender, &env.current_contract_address(), &r.amount);
+                    b += r.amount * B_RATE_SCALE / rate;
+                } else {
+                    let mut amt = r.amount;
+                    let mut burn = (amt * B_RATE_SCALE + rate - 1) / rate;
+                    if burn > b {
+                        burn = b;
+                        amt = b * rate / B_RATE_SCALE;
+                    }
+                    b -= burn;
+                    tok.transfer(&env.current_contract_address(), &to, &amt);
+                }
+            }
+            env.storage().persistent().set(&from, &b);
+            Self::get_positions(env, from)
+        }
+    }
+}
+
+#[test]
+fn blend_live_strategy_supplies_to_pool_and_earns_its_real_rate() {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().set_timestamp(1_000);
+    let admin = Address::generate(&env);
+    let sac_id = env.register_stellar_asset_contract_v2(admin.clone()).address();
+    let sac = StellarAssetClient::new(&env, &sac_id);
+    let tok = TokenClient::new(&env, &sac_id);
+    let pool_id = env.register(mock_pool::MockPool, ());
+    let pool = mock_pool::MockPoolClient::new(&env, &pool_id);
+    pool.init(&sac_id);
+    let names = soroban_sdk::vec![&env, String::from_str(&env, "Blend USDC"), String::from_str(&env, "Etherfuse USTRY")];
+    let id = env.register(Rinde, (admin.clone(), admin.clone(), sac_id.clone(), names, soroban_sdk::vec![&env, 0u32, 355u32],
+        soroban_sdk::vec![&env, true, false], Some(pool_id.clone()), 300u64));
+    let c = RindeClient::new(&env, &id);
+    let (u, payee) = (Address::generate(&env), Address::generate(&env));
+    sac.mint(&u, &(1_000 * U));
+    sac.mint(&admin, &(1_000 * U));
+    c.fund_reserve(&admin, &(100 * U));
+
+    // deposit goes to the pool, not the contract
+    c.deposit(&u, &(100 * U));
+    assert_eq!(tok.balance(&pool_id), 100 * U);
+    assert_eq!(tok.balance(&id), 100 * U); // only the reserve
+    // the pool earns 5 % (b_rate 1.00 → 1.05) and lenders pay it in: savings follow the pool
+    pool.set_b_rate(&(B * 105 / 100));
+    sac.mint(&pool_id, &(5 * U));
+    assert_eq!(c.savings(&u).value, 105 * U);
+
+    // an installment is paid straight out of the pool to the payee
+    let pid = c.create_plan(&u, &payee, &(30 * U), &60, &1, &1_000, &String::from_str(&env, "x"));
+    assert_eq!(c.collect(&pid), 30 * U);
+    assert_eq!(tok.balance(&payee), 30 * U);
+    let left = c.savings(&u).value;
+    assert!((75 * U - left).abs() <= 3, "left {left}");
+
+    // switch to the rate-tracking strategy: tokens come back from the pool, value kept
+    c.switch(&u, &1);
+    assert!(tok.balance(&pool_id) <= 3, "pool keeps {}", tok.balance(&pool_id));
+    assert!((c.savings(&u).value - left).abs() <= 3);
+    // and back into the pool
+    c.switch(&u, &0);
+    assert!((tok.balance(&pool_id) - left).abs() <= 3);
+    let v = c.savings(&u).value;
+    c.withdraw(&u, &v, &u);
+    assert_eq!(c.savings(&u).shares, 0);
+}
+
+const B: i128 = crate::blend::B_RATE_SCALE;

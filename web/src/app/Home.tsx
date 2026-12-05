@@ -18,7 +18,8 @@ const U = 10_000_000n;
 export function Home({ go }: { go: (t: Tab) => void }) {
   const { t, lang } = useI18n();
   const loc = locale(lang);
-  const { s, M, liveValue } = useRinde();
+  const { s, M, liveValue, act, call, busy } = useRinde();
+  const w = useWallet();
   const [now, setNow] = useState(0);
   useEffect(() => { const id = setInterval(() => setNow((x) => x + 1), 100); return () => clearInterval(id); }, []);
   const val = liveValue();
@@ -48,6 +49,10 @@ export function Home({ go }: { go: (t: Tab) => void }) {
       <Card className="flex items-center justify-between">
         <div><Label>{t("in_wallet")}</Label><p className="num text-[20px]">{fmtUsd(num(s.wallet), loc)} <span className="text-[13px] text-ink-soft">{M.symbol}</span></p></div>
         {M.id === "usdc" && <p className="text-[12px] text-ink-soft max-w-[180px] text-right">{t("usdc_note")}</p>}
+        {M.id === "blend" && !s.claimed && (
+          <Button size="sm" variant="soft" disabled={busy || !w.address}
+            onClick={() => act(t("blend_faucet"), call(M.faucet!, "claim", [v.addr(w.address!)]), "faucet")}>{t("blend_faucet")}</Button>
+        )}
       </Card>
 
 
@@ -59,6 +64,7 @@ export function Home({ go }: { go: (t: Tab) => void }) {
 const SRC_NOTE: Record<string, string> = {
   "Etherfuse USTRY": "src_ustry", "Etherfuse CETES": "src_cetes", "Etherfuse TESOURO": "src_tesouro", "Blend USDC": "src_blend",
 };
+const BLEND_POOL_URL = "https://stellar.expert/explorer/testnet/contract/CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF";
 
 /** Where the savings earn. Rates are the live ones of each real source (synced on-chain by the oracle);
  *  one tap moves all the savings to another source, keeping their value. */
@@ -86,6 +92,9 @@ function YieldPicker() {
               {i === best && <span className="ml-1.5 text-[10.5px] font-bold rounded-full bg-sats text-white px-1.5 py-0.5 align-middle">{t("best")}</span>}
             </p>
             <p className="text-[11.5px] text-ink-soft">{t(SRC_NOTE[x.name] ?? "src_blend")}</p>
+            {x.live
+              ? <a href={BLEND_POOL_URL} target="_blank" className="inline-block mt-0.5 text-[10.5px] font-semibold rounded-full bg-sats/15 text-sats-edge px-1.5">{t("tag_live")}</a>
+              : <span className="inline-block mt-0.5 text-[10.5px] font-semibold rounded-full bg-paper-2 text-ink-soft px-1.5">{t("tag_sim")}</span>}
           </div>
           <p className="num font-bold text-[16px]">{pct(x.rate_bps)}</p>
           {i === mine
@@ -95,7 +104,7 @@ function YieldPicker() {
         </div>
       ))}
       {mine !== best && hasSavings && <p className="text-[12.5px] rounded-xl bg-butter px-3 py-2">{t("better_hint", { x: list[best].name, r: pct(list[best].rate_bps) })}</p>}
-      <p className="text-[11px] text-ink-soft">{t("yield_note")}</p>
+      <p className="text-[11px] text-ink-soft">{t(list.some((x) => x.live) ? "yield_note_blend" : "yield_note")}</p>
     </Card>
   );
 }

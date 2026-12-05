@@ -16,11 +16,16 @@ export type AssetInfo = { code: string; issuer: string; sac: string };
 export const TUSD: AssetInfo = { code: "TUSD", issuer: "GABSOASPTEDOYL5U65O4XHK24P3SZWYUFEN2KR2OYHZJK57OMRG3FK72", sac: "CDKXIVW2Y65ABOGHXKXRHNL3HAFWF7FQSS4PP33YWFDYSQBPDQ4N6B5N" };
 export const CIRCLE_USDC: AssetInfo = { code: "USDC", issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", sac: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA" };
 
-export type MarketId = "tusd" | "usdc";
+// Blend's testnet USDC (reserve of the Blend v2 TestnetV2 pool). Get it from faucet_blend.
+export const BLEND_USDC: AssetInfo = { code: "USDC", issuer: "GATALTGTWIOT6BUDBCZM3Q4OQ4BO2COLOAZ7IYSKPLC2PMSOPPGF5V56", sac: "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU" };
+export const BLEND_POOL = "CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF";
+
+export type MarketId = "tusd" | "usdc" | "blend";
 export type Market = { id: MarketId; symbol: string; asset: AssetInfo; rinde: string; faucet: string | null };
 export const MARKETS: Record<MarketId, Market> = {
   tusd: { id: "tusd", symbol: "TUSD", asset: TUSD, rinde: id("rinde"), faucet: id("faucet") },
   usdc: { id: "usdc", symbol: "USDC", asset: CIRCLE_USDC, rinde: id("rinde_usdc"), faucet: null },
+  blend: { id: "blend", symbol: "USDC", asset: BLEND_USDC, rinde: id("rinde_blend"), faucet: id("faucet_blend") },
 };
 export const FAUCET = id("faucet");
 

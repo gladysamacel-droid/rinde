@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { useI18n, LANGS } from "@/lib/i18n";
 import { useWallet } from "@/lib/wallet";
 import { useRinde } from "@/lib/rinde";
-import { MARKETS, FAUCET, TUSD, API, num, short } from "@/lib/stellar";
+import { MARKETS, FAUCET, TUSD, API, BLEND_POOL, num, short } from "@/lib/stellar";
 import { IconGlobe, IconOut, IconCopy } from "@/brand/icons";
 import { Card, Screen, Title, Chips } from "./kit";
 
@@ -12,7 +12,7 @@ export function More() {
   const w = useWallet();
   const { M, s } = useRinde();
   const links: [string, string][] = [
-    ["rinde (TUSD)", MARKETS.tusd.rinde], ["rinde (USDC Circle)", MARKETS.usdc.rinde], ["faucet", FAUCET], ["TUSD SAC", TUSD.sac],
+    ["rinde (TUSD)", MARKETS.tusd.rinde], ["rinde (USDC Circle)", MARKETS.usdc.rinde], ["rinde (Blend USDC → Blend pool)", MARKETS.blend.rinde], ["Blend pool (testnet)", BLEND_POOL], ["faucet", FAUCET], ["faucet (Blend USDC)", MARKETS.blend.faucet!], ["TUSD SAC", TUSD.sac],
   ];
   return (
     <Screen>

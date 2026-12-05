@@ -1,8 +1,10 @@
 ✔ Project: rinde
 
 ℹ Network: testnet (flag)
-ℹ CONTRACT    CONTRACT ID  WASM HASH  DEPLOYED  BINDINGS  DEPS
-ℹ ──────────  ───────────  ─────────  ────────  ────────  ────
-ℹ rinde       CDKPC…D2F5   f18afcb9   ✓         unknown   —
-ℹ rinde_usdc  CCPHG…USMM   f18afcb9   ✓         unknown   —
-ℹ faucet      CDIUI…6UVT   36c18146   ✓         unknown   —
+ℹ CONTRACT      CONTRACT ID  WASM HASH  DEPLOYED  BINDINGS  DEPS
+ℹ ────────────  ───────────  ─────────  ────────  ────────  ────
+ℹ rinde         CDYXL…CDMI   cf504f08   ✓         unknown   —
+ℹ rinde_usdc    CACKE…HKPD   cf504f08   ✓         unknown   —
+ℹ rinde_blend   CAXCP…RGS5   cf504f08   ✓         unknown   —
+ℹ faucet_blend  CC64N…PMPJ   36c18146   ✓         unknown   —
+ℹ faucet        CDIUI…6UVT   36c18146   ✓         unknown   —

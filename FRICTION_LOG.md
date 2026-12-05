@@ -14,6 +14,7 @@ Environment: `@caatinga/cli` 3.14.0, Stellar CLI 27.x, Rust 1.97.1, soroban-sdk 
 | 8 | Same WASM, two instances | `rinde` and `rinde_usdc` share `path`/`wasm` (different token args). Works well: artifacts track each instance; `ctg build` builds once per entry | Positive / low | — |
 | 9 | `ctg deploy --force` history | Redeploying after a contract change keeps the previous IDs under `history` with reason `force-redeploy` | Positive | Good for auditing which ID was live when |
 | 11 | **Vec constructor args** | `deployArgs` values must be `string \| number \| boolean`. An array (`names: [...]`) fails with `CAATINGA_INVALID_CONFIG ... Invalid input` and no hint about which types are allowed | Medium | Pass `JSON.stringify([...])`: the Stellar CLI parses JSON for `Vec` args. Proposal: accept arrays/objects and serialize them, or say the allowed types in the hint |
+| 12 | **Option args** | An `Option<Address>` constructor arg must be passed as a JSON string (`'"C…"'`). A bare contract id fails with `Invalid JSON in argument 'blend_pool'`. Same root cause as #11 | Low | `JSON.stringify(BLEND_POOL)`. Proposal: serialize by the contract spec's type |
 | 10 | Frontend reads artifacts | The Vite app and the Worker import `caatinga.artifacts.json` directly, so a redeploy needs no ID copy-paste | Positive | Worth documenting as a pattern |
 
 Reference deployment: [docs/ctg-status-testnet.txt](docs/ctg-status-testnet.txt).

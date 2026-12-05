@@ -397,6 +397,14 @@
                             "map": [
                               {
                                 "key": {
+                                  "symbol": "live"
+                                },
+                                "val": {
+                                  "bool": false
+                                }
+                              },
+                              {
+                                "key": {
                                   "symbol": "name"
                                 },
                                 "val": {
@@ -439,6 +447,14 @@
                           },
                           {
                             "map": [
+                              {
+                                "key": {
+                                  "symbol": "live"
+                                },
+                                "val": {
+                                  "bool": false
+                                }
+                              },
                               {
                                 "key": {
                                   "symbol": "name"

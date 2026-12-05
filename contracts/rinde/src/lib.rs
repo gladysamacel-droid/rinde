@@ -1,17 +1,23 @@
 #![no_std]
 //! Rinde: savings that earn until the moment they pay.
 //!
-//! - Users deposit a Stellar asset (via its Stellar Asset Contract) and get shares. Shares grow in
-//!   value at `apy_bps` (stand-in for a tokenized bond such as CETES/TESOURO); the extra yield is paid
-//!   from a reserve the admin funds.
+//! - Users deposit a Stellar asset (via its Stellar Asset Contract) and get shares in the yield
+//!   strategy they pick, and can `switch` strategies at any time without losing value.
+//!   * A **live** strategy really supplies the tokens to a Blend v2 lending pool (cross-contract
+//!     `submit`). Its NAV is the contract's Blend position valued at the pool's b_rate, so the yield
+//!     is the pool's real interest.
+//!   * A **rate-tracking** strategy (Etherfuse stablebonds on testnet) accrues at a rate the oracle
+//!     syncs from the real source; that yield is paid from a reserve the admin funds.
 //! - A payer schedules installments to a payee. Funds are NOT locked: they keep earning in savings
 //!   until each due date, when anyone (a keeper Worker, the payee) calls `collect`.
 //! - `collect` never panics for lack of money: it pays what it can and records the installment as
 //!   Partial (or Failed if nothing), so the attempt is on-chain. A later `collect` retries the rest.
 //! - `withdraw` sends savings to any address — e.g. the user, before an off-ramp to PIX.
+mod blend;
 use soroban_sdk::{
-    contract, contracterror, contractimpl, contracttype, panic_with_error, symbol_short, token, Address, Env, String,
-    Vec,
+    auth::{ContractContext, InvokerContractAuthEntry, SubContractInvocation},
+    contract, contracterror, contractimpl, contracttype, panic_with_error, symbol_short, token, vec, Address, Env,
+    IntoVal, String, Symbol, Vec,
 };
 
 const DAY_LEDGERS: u32 = 17_280;
@@ -27,6 +33,7 @@ enum Key {
     Token,
     Strategies,
     Choice(Address),
+    Pool,
     Grace,
     NextPlan,
     Shares(Address),
@@ -92,8 +99,9 @@ pub struct Savings {
     pub value: i128,
 }
 
-/// A yield source. `rate_bps` is synced from the real source (Etherfuse lookup API, Blend pool via
-/// DefiLlama) by the oracle; NAV accrues linearly between rate updates and is checkpointed on each.
+/// A yield source. `live`: the tokens are really supplied to the Blend pool and NAV is read from it
+/// (`rate_bps` is then only the oracle's display estimate). Otherwise NAV accrues linearly at
+/// `rate_bps`, synced by the oracle from the real source and checkpointed on each update.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Strategy {
@@ -102,6 +110,7 @@ pub struct Strategy {
     pub nav: i128,
     pub t: u64,
     pub shares: i128,
+    pub live: bool,
 }
 
 #[contracterror]
@@ -117,6 +126,7 @@ pub enum Error {
     NotDue = 7,
     NotPayer = 8,
     NoStrategy = 9,
+    NoPool = 10,
 }
 
 #[contract]
@@ -143,8 +153,62 @@ fn choice(env: &Env, u: &Address) -> u32 {
     env.storage().persistent().get(&Key::Choice(u.clone())).unwrap_or(0)
 }
 
+fn pool(env: &Env) -> blend::PoolClient<'_> {
+    match env.storage().instance().get::<_, Address>(&Key::Pool) {
+        Some(a) => blend::PoolClient::new(env, &a),
+        None => panic_with_error!(env, Error::NoPool),
+    }
+}
+
+/// Underlying value of this contract's Blend supply position (b_tokens × b_rate).
+fn blend_value(env: &Env) -> i128 {
+    let p = pool(env);
+    let res = p.get_reserve(&inst::<Address>(env, &Key::Token));
+    let b = p.get_positions(&env.current_contract_address()).supply.get(res.config.index).unwrap_or(0);
+    b * res.data.b_rate / blend::B_RATE_SCALE
+}
+
+fn blend_supply(env: &Env, amount: i128) {
+    let p = pool(env);
+    let me = env.current_contract_address();
+    let tok: Address = inst(env, &Key::Token);
+    // The pool pulls the tokens with token.transfer(me, pool, amount): pre-authorize that sub-call.
+    env.authorize_as_current_contract(vec![
+        env,
+        InvokerContractAuthEntry::Contract(SubContractInvocation {
+            context: ContractContext {
+                contract: tok.clone(),
+                fn_name: Symbol::new(env, "transfer"),
+                args: (me.clone(), p.address.clone(), amount).into_val(env),
+            },
+            sub_invocations: vec![env],
+        }),
+    ]);
+    p.submit(&me, &me, &me, &vec![env, blend::Request { request_type: blend::SUPPLY, address: tok, amount }]);
+}
+
+/// Withdraw `amount` of underlying from the Blend position straight to `to`.
+fn blend_withdraw(env: &Env, amount: i128, to: &Address) {
+    let me = env.current_contract_address();
+    let tok: Address = inst(env, &Key::Token);
+    pool(env).submit(&me, &me, to, &vec![env, blend::Request { request_type: blend::WITHDRAW, address: tok, amount }]);
+}
+
 fn nav_of(env: &Env, sid: u32) -> i128 {
-    accrued(env, &strategies(env).get(sid).unwrap())
+    let st = strategies(env).get(sid).unwrap();
+    if st.live {
+        if st.shares > 0 {
+            blend_value(env) * SCALE / st.shares
+        } else {
+            st.nav
+        }
+    } else {
+        accrued(env, &st)
+    }
+}
+
+fn is_live(env: &Env, u: &Address) -> bool {
+    strategies(env).get(choice(env, u)).unwrap().live
 }
 
 /// NAV of the strategy `u` is in.
@@ -183,6 +247,15 @@ fn liquidity(env: &Env) -> i128 {
     token(env).balance(&env.current_contract_address())
 }
 
+/// What can be paid out right now to `u`: the pool's cash for a live strategy, else the contract's.
+fn liquidity_for(env: &Env, u: &Address) -> i128 {
+    if is_live(env, u) {
+        token(env).balance(&pool(env).address)
+    } else {
+        liquidity(env)
+    }
+}
+
 /// Burn the shares worth `amount` from `u` and send `amount` to `to`. Caller checked availability.
 fn pay_out(env: &Env, u: &Address, to: &Address, amount: i128) {
     let n = nav(env, u);
@@ -193,7 +266,11 @@ fn pay_out(env: &Env, u: &Address, to: &Address, amount: i128) {
     }
     set_shares(env, u, have - burn);
     add_shares(env, choice(env, u), -burn);
-    token(env).transfer(&env.current_contract_address(), to, &amount);
+    if is_live(env, u) {
+        blend_withdraw(env, amount, to);
+    } else {
+        token(env).transfer(&env.current_contract_address(), to, &amount);
+    }
 }
 
 fn get_plan(env: &Env, id: u32) -> Plan {
@@ -222,15 +299,32 @@ fn push_index(env: &Env, k: Key, id: u32) {
 
 #[contractimpl]
 impl Rinde {
-    /// `names[i]` earns `rates_bps[i]`. Strategy 0 is the default for new savers.
-    pub fn __constructor(env: Env, admin: Address, oracle: Address, token: Address, names: Vec<String>, rates_bps: Vec<u32>, grace_secs: u64) {
-        if names.len() == 0 || names.len() != rates_bps.len() {
+    /// `names[i]` earns `rates_bps[i]`; `live[i]` = really supplied to `blend_pool`. Strategy 0 is
+    /// the default for new savers.
+    pub fn __constructor(
+        env: Env,
+        admin: Address,
+        oracle: Address,
+        token: Address,
+        names: Vec<String>,
+        rates_bps: Vec<u32>,
+        live: Vec<bool>,
+        blend_pool: Option<Address>,
+        grace_secs: u64,
+    ) {
+        if names.len() == 0 || names.len() != rates_bps.len() || names.len() != live.len() {
             panic_with_error!(&env, Error::NoStrategy);
+        }
+        if blend_pool.is_none() && live.contains(true) {
+            panic_with_error!(&env, Error::NoPool);
+        }
+        if let Some(p) = &blend_pool {
+            env.storage().instance().set(&Key::Pool, p);
         }
         let now = env.ledger().timestamp();
         let mut v: Vec<Strategy> = Vec::new(&env);
         for i in 0..names.len() {
-            v.push_back(Strategy { name: names.get(i).unwrap(), rate_bps: rates_bps.get(i).unwrap(), nav: SCALE, t: now, shares: 0 });
+            v.push_back(Strategy { name: names.get(i).unwrap(), rate_bps: rates_bps.get(i).unwrap(), nav: SCALE, t: now, shares: 0, live: live.get(i).unwrap() });
         }
         let s = env.storage().instance();
         s.set(&Key::Admin, &admin);
@@ -242,7 +336,12 @@ impl Rinde {
     }
 
     pub fn version() -> u32 {
-        2
+        3
+    }
+
+    /// The Blend pool live strategies supply to, if any.
+    pub fn blend_pool(env: Env) -> Option<Address> {
+        env.storage().instance().get(&Key::Pool)
     }
 
     // ---------- yield strategies ----------
@@ -258,7 +357,9 @@ impl Rinde {
         let now = env.ledger().timestamp();
         for i in 0..v.len() {
             let mut st = v.get(i).unwrap();
-            st.nav = accrued(&env, &st);
+            if !st.live {
+                st.nav = accrued(&env, &st);
+            }
             st.t = now;
             st.rate_bps = rates_bps.get(i).unwrap();
             v.set(i, st);
@@ -281,8 +382,17 @@ impl Rinde {
         }
         let have = shares_of(&env, &user);
         let value = value_of(have, nav_of(&env, from));
-        let minted = value * SCALE / nav_of(&env, to);
+        let to_nav = nav_of(&env, to); // before moving tokens, so the live NAV isn't skewed
+        let minted = value * SCALE / to_nav;
+        let list = strategies(&env);
+        let (from_live, to_live) = (list.get(from).unwrap().live, list.get(to).unwrap().live);
         add_shares(&env, from, -have);
+        if from_live && value > 0 {
+            blend_withdraw(&env, value, &env.current_contract_address());
+        }
+        if to_live && value > 0 {
+            blend_supply(&env, value);
+        }
         add_shares(&env, to, minted);
         set_shares(&env, &user, minted);
         let k = Key::Choice(user.clone());
@@ -296,7 +406,7 @@ impl Rinde {
         let mut v = strategies(&env);
         for i in 0..v.len() {
             let mut st = v.get(i).unwrap();
-            st.nav = accrued(&env, &st);
+            st.nav = nav_of(&env, i);
             v.set(i, st);
         }
         v
@@ -318,6 +428,9 @@ impl Rinde {
         let minted = amount * SCALE / nav(&env, &user);
         set_shares(&env, &user, shares_of(&env, &user) + minted);
         add_shares(&env, choice(&env, &user), minted);
+        if is_live(&env, &user) {
+            blend_supply(&env, amount);
+        }
         env.storage().instance().extend_ttl(LOW, BUMP);
         env.events().publish((symbol_short!("deposit"), user), amount);
         minted
@@ -332,7 +445,7 @@ impl Rinde {
         if value_of(shares_of(&env, &user), nav(&env, &user)) < amount {
             panic_with_error!(&env, Error::InsufficientSavings);
         }
-        if liquidity(&env) < amount {
+        if liquidity_for(&env, &user) < amount {
             panic_with_error!(&env, Error::InsufficientLiquidity);
         }
         pay_out(&env, &user, &to, amount);
@@ -403,7 +516,7 @@ impl Rinde {
             panic_with_error!(&env, Error::NotDue);
         }
         let owed = p.amount - p.paid_cur;
-        let available = value_of(shares_of(&env, &p.payer), nav(&env, &p.payer)).min(liquidity(&env));
+        let available = value_of(shares_of(&env, &p.payer), nav(&env, &p.payer)).min(liquidity_for(&env, &p.payer));
         let pay = owed.min(available).max(0);
         p.attempts += 1;
         if pay > 0 {
