@@ -18,6 +18,11 @@
 
      Simulated PIX rail: a PIX key containing "falla"/"fail" is rejected by the "bank", which
      triggers an automatic on-chain refund — that's the failed-payment path for the demo.
+
+  3) Rate oracle (every 10 min): reads the live rates of the real yield sources and writes them to
+     rinde.set_rates / rinde_usdc.set_rates. GET /rates shows them.
+       Etherfuse USTRY / CETES / TESOURO  ← api.etherfuse.com/lookup/tokens/cost (current_basis_points, public)
+       Blend USDC (mainnet pool)           ← yields.llama.fi pool ecf788e3-… (apy)
 */
 import {
   Account, Asset, Contract, Keypair, Memo, Networks, Operation, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr,
@@ -31,6 +36,7 @@ interface Env {
 
 const NET = Networks.TESTNET;
 const RINDE = artifacts.networks.testnet.contracts.rinde.contractId;
+const RINDE_USDC = artifacts.networks.testnet.contracts.rinde_usdc.contractId;
 const FEE_BPS = 50;          // 0.5 %
 const FEE_FIXED = 0.1;       // + 0.10 USD
 const QUOTE_TTL = 10 * 60_000;
@@ -47,6 +53,48 @@ type Tx = {
   created: number; paid_hash?: string; from?: string; received?: number; refund_hash?: string;
   pix_e2e?: string; history: { status: Status; at: number; note?: string }[];
 };
+
+// ---------------- rate oracle ----------------
+// Same order as the strategies in caatinga.config.ts.
+const SOURCES = [
+  { name: "Etherfuse USTRY", src: "etherfuse", symbol: "USTRY" },
+  { name: "Etherfuse CETES", src: "etherfuse", symbol: "CETES" },
+  { name: "Etherfuse TESOURO", src: "etherfuse", symbol: "TESOURO" },
+  { name: "Blend USDC", src: "blend", pool: "ecf788e3-d2ef-4fdd-9ece-8a2d96226ddf" },
+] as const;
+
+async function liveRates(): Promise<{ name: string; bps: number; source: string }[]> {
+  const [ef, ll] = await Promise.all([
+    fetch("https://api.etherfuse.com/lookup/tokens/cost").then((r) => r.json() as Promise<Record<string, { current_basis_points: number }>>),
+    fetch("https://yields.llama.fi/pools").then((r) => r.json() as Promise<{ data: { pool: string; apy: number }[] }>),
+  ]);
+  return SOURCES.map((s) => s.src === "etherfuse"
+    ? { name: s.name, bps: Math.round(ef[s.symbol].current_basis_points), source: "api.etherfuse.com/lookup/tokens/cost" }
+    : { name: s.name, bps: Math.round(ll.data.find((p) => p.pool === s.pool)!.apy * 100), source: "yields.llama.fi (Blend v2 mainnet pool)" });
+}
+
+async function syncRates(env: Env) {
+  const server = new rpc.Server(env.RPC_URL);
+  const kp = Keypair.fromSecret(env.KEEPER_SECRET);
+  const rates = await liveRates();
+  if (rates.some((r) => !Number.isFinite(r.bps) || r.bps < 0 || r.bps > 5000)) throw new Error("rate out of range " + JSON.stringify(rates));
+  const arg = nativeToScVal(rates.map((r) => nativeToScVal(r.bps, { type: "u32" })));
+  const out: Record<string, string> = {};
+  for (const id of [RINDE, RINDE_USDC]) {
+    const cur = scValToNative((await server.simulateTransaction(new TransactionBuilder(new Account(kp.publicKey(), "0"), { fee: "100", networkPassphrase: NET })
+      .addOperation(new Contract(id).call("strategies")).setTimeout(30).build()) as rpc.Api.SimulateTransactionSuccessResponse).result!.retval) as { rate_bps: number }[];
+    if (cur.every((c, i) => c.rate_bps === rates[i].bps)) { out[id] = "unchanged"; continue; }
+    let tx = new TransactionBuilder(await server.getAccount(kp.publicKey()), { fee: "1000000", networkPassphrase: NET })
+      .addOperation(new Contract(id).call("set_rates", xdr.ScVal.scvVec(arg.vec()!))).setTimeout(60).build();
+    tx = await server.prepareTransaction(tx);
+    tx.sign(kp);
+    const sent = await server.sendTransaction(tx);
+    await waitTx(server, sent.hash);
+    out[id] = sent.hash;
+  }
+  await env.TX.put("rates", JSON.stringify({ at: Date.now(), rates, txs: out }));
+  return { rates, txs: out };
+}
 
 // ---------------- keeper ----------------
 
@@ -285,6 +333,7 @@ async function getRoute(env: Env, id: string) {
 export default {
   async scheduled(_c: ScheduledController, env: Env) {
     console.log("keeper", JSON.stringify(await keep(env)));
+    if (new Date().getUTCMinutes() % 10 === 0) console.log("rates", JSON.stringify(await syncRates(env).catch((e) => String(e))));
   },
   async fetch(req: Request, env: Env) {
     const url = new URL(req.url);
@@ -296,6 +345,8 @@ export default {
       const m = url.pathname.match(/^\/transaction\/([\w-]+)$/);
       if (req.method === "GET" && m) return await getRoute(env, m[1]);
       if (req.method === "POST" && url.pathname === "/keeper") return json(await keep(env));
+      if (req.method === "POST" && url.pathname === "/rates") return json(await syncRates(env));
+      if (req.method === "GET" && url.pathname === "/rates") return json(JSON.parse((await env.TX.get("rates")) ?? "null") ?? { rates: await liveRates() });
       if (req.method === "POST" && url.pathname === "/pix-plan") return await registerPixPlan(req, env);
       const pp = url.pathname.match(/^\/pix-plan\/(\d+)$/);
       if (req.method === "GET" && pp) return await pixPlanRoute(env, pp[1]);

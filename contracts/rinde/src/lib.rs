@@ -23,11 +23,11 @@ const YEAR: i128 = 31_536_000;
 #[contracttype]
 enum Key {
     Admin,
+    Oracle,
     Token,
-    Apy,
-    T0,
+    Strategies,
+    Choice(Address),
     Grace,
-    TotalShares,
     NextPlan,
     Shares(Address),
     Plan(u32),
@@ -92,6 +92,18 @@ pub struct Savings {
     pub value: i128,
 }
 
+/// A yield source. `rate_bps` is synced from the real source (Etherfuse lookup API, Blend pool via
+/// DefiLlama) by the oracle; NAV accrues linearly between rate updates and is checkpointed on each.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Strategy {
+    pub name: String,
+    pub rate_bps: u32,
+    pub nav: i128,
+    pub t: u64,
+    pub shares: i128,
+}
+
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 #[repr(u32)]
@@ -104,6 +116,7 @@ pub enum Error {
     NotActive = 6,
     NotDue = 7,
     NotPayer = 8,
+    NoStrategy = 9,
 }
 
 #[contract]
@@ -117,11 +130,34 @@ fn token(env: &Env) -> token::Client<'_> {
     token::Client::new(env, &inst::<Address>(env, &Key::Token))
 }
 
-fn nav(env: &Env) -> i128 {
-    let apy: u32 = inst(env, &Key::Apy);
-    let t0: u64 = inst(env, &Key::T0);
-    let dt = env.ledger().timestamp().saturating_sub(t0) as i128;
-    SCALE + SCALE * (apy as i128) * dt / (10_000 * YEAR)
+fn strategies(env: &Env) -> Vec<Strategy> {
+    inst(env, &Key::Strategies)
+}
+
+fn accrued(env: &Env, st: &Strategy) -> i128 {
+    let dt = env.ledger().timestamp().saturating_sub(st.t) as i128;
+    st.nav + st.nav * (st.rate_bps as i128) * dt / (10_000 * YEAR)
+}
+
+fn choice(env: &Env, u: &Address) -> u32 {
+    env.storage().persistent().get(&Key::Choice(u.clone())).unwrap_or(0)
+}
+
+fn nav_of(env: &Env, sid: u32) -> i128 {
+    accrued(env, &strategies(env).get(sid).unwrap())
+}
+
+/// NAV of the strategy `u` is in.
+fn nav(env: &Env, u: &Address) -> i128 {
+    nav_of(env, choice(env, u))
+}
+
+fn add_shares(env: &Env, sid: u32, d: i128) {
+    let mut v = strategies(env);
+    let mut st = v.get(sid).unwrap();
+    st.shares += d;
+    v.set(sid, st);
+    env.storage().instance().set(&Key::Strategies, &v);
 }
 
 fn shares_of(env: &Env, u: &Address) -> i128 {
@@ -149,15 +185,14 @@ fn liquidity(env: &Env) -> i128 {
 
 /// Burn the shares worth `amount` from `u` and send `amount` to `to`. Caller checked availability.
 fn pay_out(env: &Env, u: &Address, to: &Address, amount: i128) {
-    let n = nav(env);
+    let n = nav(env, u);
     let have = shares_of(env, u);
     let mut burn = (amount * SCALE + n - 1) / n; // round up: never pay more than the shares are worth
     if burn > have {
         burn = have; // rounding dust on a full withdrawal
     }
     set_shares(env, u, have - burn);
-    let ts: i128 = inst(env, &Key::TotalShares);
-    env.storage().instance().set(&Key::TotalShares, &(ts - burn));
+    add_shares(env, choice(env, u), -burn);
     token(env).transfer(&env.current_contract_address(), to, &amount);
 }
 
@@ -187,19 +222,88 @@ fn push_index(env: &Env, k: Key, id: u32) {
 
 #[contractimpl]
 impl Rinde {
-    pub fn __constructor(env: Env, admin: Address, token: Address, apy_bps: u32, grace_secs: u64) {
+    /// `names[i]` earns `rates_bps[i]`. Strategy 0 is the default for new savers.
+    pub fn __constructor(env: Env, admin: Address, oracle: Address, token: Address, names: Vec<String>, rates_bps: Vec<u32>, grace_secs: u64) {
+        if names.len() == 0 || names.len() != rates_bps.len() {
+            panic_with_error!(&env, Error::NoStrategy);
+        }
+        let now = env.ledger().timestamp();
+        let mut v: Vec<Strategy> = Vec::new(&env);
+        for i in 0..names.len() {
+            v.push_back(Strategy { name: names.get(i).unwrap(), rate_bps: rates_bps.get(i).unwrap(), nav: SCALE, t: now, shares: 0 });
+        }
         let s = env.storage().instance();
         s.set(&Key::Admin, &admin);
+        s.set(&Key::Oracle, &oracle);
         s.set(&Key::Token, &token);
-        s.set(&Key::Apy, &apy_bps);
-        s.set(&Key::T0, &env.ledger().timestamp());
+        s.set(&Key::Strategies, &v);
         s.set(&Key::Grace, &grace_secs);
-        s.set(&Key::TotalShares, &0i128);
         s.set(&Key::NextPlan, &0u32);
     }
 
     pub fn version() -> u32 {
-        1
+        2
+    }
+
+    // ---------- yield strategies ----------
+
+    /// The oracle (the keeper Worker's key) syncs each strategy's rate from its real source. NAV is checkpointed first, so
+    /// the new rate only applies from now on.
+    pub fn set_rates(env: Env, rates_bps: Vec<u32>) {
+        inst::<Address>(&env, &Key::Oracle).require_auth();
+        let mut v = strategies(&env);
+        if rates_bps.len() != v.len() {
+            panic_with_error!(&env, Error::NoStrategy);
+        }
+        let now = env.ledger().timestamp();
+        for i in 0..v.len() {
+            let mut st = v.get(i).unwrap();
+            st.nav = accrued(&env, &st);
+            st.t = now;
+            st.rate_bps = rates_bps.get(i).unwrap();
+            v.set(i, st);
+        }
+        env.storage().instance().set(&Key::Strategies, &v);
+        env.storage().instance().extend_ttl(LOW, BUMP);
+        env.events().publish((symbol_short!("rates"),), rates_bps);
+    }
+
+    /// Move all of `user`'s savings to strategy `to` (e.g. whichever earns most right now).
+    /// Value is preserved: shares are re-minted at the target's NAV (rounded down).
+    pub fn switch(env: Env, user: Address, to: u32) -> i128 {
+        user.require_auth();
+        if to >= strategies(&env).len() {
+            panic_with_error!(&env, Error::NoStrategy);
+        }
+        let from = choice(&env, &user);
+        if from == to {
+            return shares_of(&env, &user);
+        }
+        let have = shares_of(&env, &user);
+        let value = value_of(have, nav_of(&env, from));
+        let minted = value * SCALE / nav_of(&env, to);
+        add_shares(&env, from, -have);
+        add_shares(&env, to, minted);
+        set_shares(&env, &user, minted);
+        let k = Key::Choice(user.clone());
+        env.storage().persistent().set(&k, &to);
+        env.storage().persistent().extend_ttl(&k, LOW, BUMP);
+        env.events().publish((symbol_short!("switch"), user), (from, to, value));
+        minted
+    }
+
+    pub fn strategies(env: Env) -> Vec<Strategy> {
+        let mut v = strategies(&env);
+        for i in 0..v.len() {
+            let mut st = v.get(i).unwrap();
+            st.nav = accrued(&env, &st);
+            v.set(i, st);
+        }
+        v
+    }
+
+    pub fn strategy_of(env: Env, user: Address) -> u32 {
+        choice(&env, &user)
     }
 
     // ---------- savings ----------
@@ -211,10 +315,9 @@ impl Rinde {
             panic_with_error!(&env, Error::BadAmount);
         }
         token(&env).transfer(&user, &env.current_contract_address(), &amount);
-        let minted = amount * SCALE / nav(&env);
+        let minted = amount * SCALE / nav(&env, &user);
         set_shares(&env, &user, shares_of(&env, &user) + minted);
-        let ts: i128 = inst(&env, &Key::TotalShares);
-        env.storage().instance().set(&Key::TotalShares, &(ts + minted));
+        add_shares(&env, choice(&env, &user), minted);
         env.storage().instance().extend_ttl(LOW, BUMP);
         env.events().publish((symbol_short!("deposit"), user), amount);
         minted
@@ -226,7 +329,7 @@ impl Rinde {
         if amount <= 0 {
             panic_with_error!(&env, Error::BadAmount);
         }
-        if value_of(shares_of(&env, &user), nav(&env)) < amount {
+        if value_of(shares_of(&env, &user), nav(&env, &user)) < amount {
             panic_with_error!(&env, Error::InsufficientSavings);
         }
         if liquidity(&env) < amount {
@@ -300,7 +403,7 @@ impl Rinde {
             panic_with_error!(&env, Error::NotDue);
         }
         let owed = p.amount - p.paid_cur;
-        let available = value_of(shares_of(&env, &p.payer), nav(&env)).min(liquidity(&env));
+        let available = value_of(shares_of(&env, &p.payer), nav(&env, &p.payer)).min(liquidity(&env));
         let pay = owed.min(available).max(0);
         p.attempts += 1;
         if pay > 0 {
@@ -349,15 +452,16 @@ impl Rinde {
 
     pub fn savings(env: Env, user: Address) -> Savings {
         let shares = shares_of(&env, &user);
-        Savings { shares, value: value_of(shares, nav(&env)) }
+        Savings { shares, value: value_of(shares, nav(&env, &user)) }
     }
 
-    pub fn nav(env: Env) -> i128 {
-        nav(&env)
+    /// NAV and rate of the strategy `user` is in.
+    pub fn nav(env: Env, user: Address) -> i128 {
+        nav(&env, &user)
     }
 
-    pub fn apy_bps(env: Env) -> u32 {
-        inst(&env, &Key::Apy)
+    pub fn apy_bps(env: Env, user: Address) -> u32 {
+        strategies(&env).get(choice(&env, &user)).unwrap().rate_bps
     }
 
     pub fn liquidity(env: Env) -> i128 {

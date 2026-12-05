@@ -3,6 +3,6 @@
 ℹ Network: testnet (flag)
 ℹ CONTRACT    CONTRACT ID  WASM HASH  DEPLOYED  BINDINGS  DEPS
 ℹ ──────────  ───────────  ─────────  ────────  ────────  ────
-ℹ rinde       CCTHD…SKBM   ee89c457   ✓         unknown   —
-ℹ rinde_usdc  CDJRD…E4KV   ee89c457   ✓         unknown   —
-ℹ faucet      CCRJ6…QVPO   36c18146   ✓         unknown   —
+ℹ rinde       CDKPC…D2F5   f18afcb9   ✓         unknown   —
+ℹ rinde_usdc  CCPHG…USMM   f18afcb9   ✓         unknown   —
+ℹ faucet      CDIUI…6UVT   36c18146   ✓         unknown   —

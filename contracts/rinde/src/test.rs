@@ -23,7 +23,9 @@ fn setup<'a>() -> T<'a> {
     env.ledger().set_timestamp(1_000);
     let admin = Address::generate(&env);
     let sac_id = env.register_stellar_asset_contract_v2(admin.clone()).address();
-    let id = env.register(Rinde, (admin.clone(), sac_id.clone(), 1276u32, 300u64));
+    let names = soroban_sdk::vec![&env, String::from_str(&env, "Etherfuse TESOURO"), String::from_str(&env, "Blend USDC")];
+    let rates = soroban_sdk::vec![&env, 1276u32, 200u32];
+    let id = env.register(Rinde, (admin.clone(), admin.clone(), sac_id.clone(), names, rates, 300u64));
     let c = RindeClient::new(&env, &id);
     let tok = TokenClient::new(&env, &sac_id);
     let sac = StellarAssetClient::new(&env, &sac_id);
@@ -154,4 +156,26 @@ fn bad_plans_rejected() {
     assert_eq!(t.c.try_create_plan(&t.payer, &t.payer, &U, &60, &3, &0, &m), Err(Ok(soroban_sdk::Error::from_contract_error(Error::BadPlan as u32))));
     assert_eq!(t.c.try_create_plan(&t.payer, &t.payee, &U, &0, &3, &0, &m), Err(Ok(soroban_sdk::Error::from_contract_error(Error::BadPlan as u32))));
     assert_eq!(t.c.try_plan(&99), Err(Ok(soroban_sdk::Error::from_contract_error(Error::NoPlan as u32))));
+}
+
+#[test]
+fn switch_strategy_keeps_value_and_changes_rate() {
+    let t = setup();
+    t.c.deposit(&t.payer, &(100 * U));
+    t.env.ledger().set_timestamp(1_000 + 31_536_000 / 2); // half a year at 12.76 %
+    let before = t.c.savings(&t.payer).value;
+    t.c.switch(&t.payer, &1);
+    assert_eq!(t.c.strategy_of(&t.payer), 1);
+    let after = t.c.savings(&t.payer).value;
+    assert!(before - after <= 1, "switch lost value {before} -> {after}");
+    assert_eq!(t.c.apy_bps(&t.payer), 200);
+    // oracle raises Blend to 20 %; past accrual is kept, new rate applies from now
+    t.c.set_rates(&soroban_sdk::vec![&t.env, 1276u32, 2000u32]);
+    t.env.ledger().set_timestamp(1_000 + 31_536_000);
+    let v = t.c.savings(&t.payer).value;
+    assert!(v > after * 109 / 100 && v < after * 111 / 100, "half year at 20 % {after} -> {v}");
+    assert_eq!(t.c.try_switch(&t.payer, &7), Err(Ok(soroban_sdk::Error::from_contract_error(Error::NoStrategy as u32))));
+    // full withdrawal still works from the new strategy
+    t.c.withdraw(&t.payer, &v, &t.payer);
+    assert_eq!(t.c.savings(&t.payer).shares, 0);
 }

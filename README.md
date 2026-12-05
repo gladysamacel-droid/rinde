@@ -22,8 +22,9 @@ nothing, and when a month is short the payment simply fails, with no record of a
 
 ## What Rinde does
 
-1. **Save** a dollar stablecoin. Your balance earns ~4.5 % a year (the yield of a tokenized US
-   Treasury bill — simulated on testnet, see below), visible to the 7th decimal.
+1. **Save** a dollar stablecoin and **pick where it earns**: Etherfuse stablebonds (USTRY, CETES,
+   TESOURO) or Blend USDC lending. The app shows each source's **live rate** and marks the best;
+   one tap (`switch`) moves all your savings there without losing value. See [Yield sources](#yield-sources).
 2. **Schedule installments to a PIX key** (or to any Stellar account): amount, frequency, count.
    Your savings are **not locked**: they keep earning until each due date. The PIX key is never put
    on-chain — the plan stores only `pix:<sha256(key)>`, signed by the payer.
@@ -70,19 +71,41 @@ flowchart LR
 
 | Piece | Where |
 |---|---|
-| `contracts/rinde` | savings (shares × NAV that accrues at `apy_bps`), installment plans, `collect` with Paid / Partial / Failed outcomes, receipts, late flag |
+| `contracts/rinde` | savings in several yield strategies (shares × per-strategy NAV, `switch`, oracle-synced `set_rates`), installment plans, `collect` with Paid / Partial / Failed outcomes, receipts, late flag |
 | `contracts/faucet` | 500 TUSD once per address |
 | `api/` | Cloudflare Worker: keeper cron + Abroad-compatible PIX off-ramp ([docs/ABROAD.md](docs/ABROAD.md)) |
 | `web/` | React + TS + shadcn/ui mobile app, es / pt / en, guided demo |
 | `caatinga.config.ts` | contracts, constructor args, `postDeploy` wiring, `postDeployRead` smoke checks |
 
+## Yield sources
+
+| Strategy | Live rate source (read every 10 min by the Worker) | Rate on 2026-12-05 | Note |
+|---|---|---|---|
+| Etherfuse USTRY | `api.etherfuse.com/lookup/tokens/cost` → `current_basis_points` (public) | 3.55 % | US T-bills, USD |
+| Etherfuse CETES | same | 5.34 % | Mexican bonds, **MXN — FX risk** |
+| Etherfuse TESOURO | same | 11.88 % | Brazilian Tesouro, **BRL — FX risk** |
+| Blend USDC | DefiLlama yields, Blend v2 mainnet USDC pool `ecf788e3-…` | 1.99 % | variable lending rate |
+
+How it works on-chain: each strategy has its own NAV that accrues at its rate. The keeper key is the
+contract's **oracle**; it calls `set_rates` when a source changes. That call first checkpoints every
+NAV, so a new rate only applies from then on. `switch(user, to)` converts the user's shares at the
+two NAVs. The value is preserved (tested), and new shares are rounded down. `GET /rates` on the API
+shows the latest sync.
+
+**What is real and what isn't:** the **rates are real** (live from Etherfuse and Blend). The
+**custody is simulated**: on testnet the TUSD stays in the Rinde contract and the yield comes from an
+admin-funded reserve. The bounty forbids real funds, Etherfuse's Stellar sandbox needs an API key and
+on-ramp KYC, and Blend's testnet pools use a different test USDC. For production, each strategy
+becomes an adapter that actually holds the asset: Etherfuse stablebonds via their ramp API, or
+`submit` supply on the Blend pool. The NAV is then the asset's price instead of linear accrual.
+
 ## Testnet deployment
 
 | Contract | ID |
 |---|---|
-| `rinde` (TUSD) | `CCTHD73NIXQD74EUZZOKUIXLXOCGFM46MNU5GCZUBUQ5JNC7RGVCSKBM` |
-| `rinde_usdc` (Circle USDC) | `CDJRDR7HAESCIFXWYOQBMAHF5G7OXYKU3ASPZIR2F5HQT65YWTADE4KV` |
-| `faucet` | `CCRJ6V2HSFLXVB7BZCNGN22GWWPJ65SE3MTFGA7CBCBUQXBP7XZKQVPO` |
+| `rinde` (TUSD) | `CDKPC7EHAZVZVOXIDTP6GVNUIUEPO6GKJZ6OFUPYIUPQJWOBTROID2F5` |
+| `rinde_usdc` (Circle USDC) | `CCPHGYOQAQ4Z55FP2DH6GKQFSLIR6RV6FUYOOLOHZ3ITRDGWFDNGUSMM` |
+| `faucet` | `CDIUILP6PWJJYQLPSVWQA5RDANIYTXLGVBC7AWXPTW5DQ7ZUWKIM6UVT` |
 | TUSD SAC (`TUSD:GABSOASP…FK72`) | `CDKXIVW2Y65ABOGHXKXRHNL3HAFWF7FQSS4PP33YWFDYSQBPDQ4N6B5N` |
 | Circle USDC SAC | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
 
@@ -132,6 +155,6 @@ npm run web                       # app on http://localhost:5175
 ## Tests
 
 ```bash
-cargo test   # 9 tests: yield accrual, due-date gating, partial → failed → late → top-up → completed,
+cargo test   # 10 tests: yield accrual, strategy switch + oracle rates, due-date gating, partial → failed → late → top-up → completed,
              # cancel, withdraw to an off-ramp address, liquidity, auth, bad plans, faucet once-only
 ```

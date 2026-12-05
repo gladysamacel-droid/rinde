@@ -43,6 +43,8 @@ export function Home({ go }: { go: (t: Tab) => void }) {
         </div>
       </div>
 
+      <YieldPicker />
+
       <Card className="flex items-center justify-between">
         <div><Label>{t("in_wallet")}</Label><p className="num text-[20px]">{fmtUsd(num(s.wallet), loc)} <span className="text-[13px] text-ink-soft">{M.symbol}</span></p></div>
         {M.id === "usdc" && <p className="text-[12px] text-ink-soft max-w-[180px] text-right">{t("usdc_note")}</p>}
@@ -51,6 +53,50 @@ export function Home({ go }: { go: (t: Tab) => void }) {
 
       <MoneySheet mode={sheet} onClose={() => setSheet(null)} />
     </Screen>
+  );
+}
+
+const SRC_NOTE: Record<string, string> = {
+  "Etherfuse USTRY": "src_ustry", "Etherfuse CETES": "src_cetes", "Etherfuse TESOURO": "src_tesouro", "Blend USDC": "src_blend",
+};
+
+/** Where the savings earn. Rates are the live ones of each real source (synced on-chain by the oracle);
+ *  one tap moves all the savings to another source, keeping their value. */
+function YieldPicker() {
+  const { t, lang } = useI18n();
+  const loc = locale(lang);
+  const w = useWallet();
+  const { s, M, act, call, busy } = useRinde();
+  const list = s.strategies ?? [];
+  if (!list.length) return null;
+  const best = list.reduce((b, x, i) => (x.rate_bps > list[b].rate_bps ? i : b), 0);
+  const pct = (bps: number) => (bps / 100).toLocaleString(loc, { maximumFractionDigits: 2 }) + " %";
+  const mine = s.choice ?? 0;
+  const hasSavings = (s.shares ?? 0n) > 0n;
+  return (
+    <Card className="space-y-2">
+      <div className="flex items-baseline justify-between">
+        <Label className="font-semibold text-[15px] text-ink">{t("yield_src")}</Label>
+        <span className="text-[11px] text-ink-soft">{t("rates_live")}</span>
+      </div>
+      {list.map((x, i) => (
+        <div key={i} className={cn("flex items-center gap-3 rounded-2xl px-3 py-2.5 border", i === mine ? "border-sats bg-sats/10" : "border-transparent bg-paper")}>
+          <div className="flex-1 min-w-0">
+            <p className="font-semibold text-[14px] truncate">{x.name}
+              {i === best && <span className="ml-1.5 text-[10.5px] font-bold rounded-full bg-sats text-white px-1.5 py-0.5 align-middle">{t("best")}</span>}
+            </p>
+            <p className="text-[11.5px] text-ink-soft">{t(SRC_NOTE[x.name] ?? "src_blend")}</p>
+          </div>
+          <p className="num font-bold text-[16px]">{pct(x.rate_bps)}</p>
+          {i === mine
+            ? <span className="text-[11.5px] font-semibold text-sats-edge w-[64px] text-center">{t("current")}</span>
+            : <Button size="sm" variant="soft" className="w-[64px]" disabled={busy || !w.address}
+                onClick={() => act(t("switch_to", { x: x.name }), call(M.rinde, "switch", [v.addr(w.address!), v.u32(i)]))}>{t("switch")}</Button>}
+        </div>
+      ))}
+      {mine !== best && hasSavings && <p className="text-[12.5px] rounded-xl bg-butter px-3 py-2">{t("better_hint", { x: list[best].name, r: pct(list[best].rate_bps) })}</p>}
+      <p className="text-[11px] text-ink-soft">{t("yield_note")}</p>
+    </Card>
   );
 }
 

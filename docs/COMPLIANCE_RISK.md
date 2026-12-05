@@ -9,7 +9,7 @@ would have to be true — legally and technically — to run it for real.
 | Area | Testnet prototype | Production assumption |
 |---|---|---|
 | Dollar asset | `TUSD`, a classic asset we issue, via its SAC | Circle USDC (same contract already deployed on it: `rinde_usdc`) |
-| Yield | linear 4.5 % APY (US T-bill-like) paid from an admin-funded reserve — **simulated** | a real yield source: tokenized sovereign debt (e.g. Etherfuse CETES/TESOURO) or a regulated money-market fund token, priced by an oracle |
+| Yield | 4 strategies (Etherfuse USTRY/CETES/TESOURO, Blend USDC) whose **rates are synced live** from the real sources by an oracle key. Custody and payout are **simulated**: accrual is paid from an admin-funded reserve | a real yield source: tokenized sovereign debt (e.g. Etherfuse CETES/TESOURO) or a regulated money-market fund token, priced by an oracle |
 | Off-ramp | Abroad-compatible mirror on testnet | Abroad production API (`api.abroad.finance`) with an API key |
 | Keeper | one Cloudflare Worker key | several independent keepers; `collect` is permissionless so anyone can run one |
 
@@ -43,7 +43,9 @@ would have to be true — legally and technically — to run it for real.
 | **Payee has no trustline** for the asset | The SAC transfer would fail and `collect` would revert forever. The app checks the payee's trustline before `create_plan` and refuses. Not enforced on-chain (a contract can't read classic trustlines cheaply). PIX plans don't have this problem: the payee is the off-ramp's account. |
 | **PIX key privacy** | The key never goes on-chain: the plan memo is `pix:` + first 24 hex of sha256(key), signed by the payer. The off-ramp accepts a key for a plan only if it hashes to that memo, so nobody can redirect someone else's plan. |
 | **Off-ramp misses a payout** | The off-ramp tracks each PIX plan's last seen `total_paid` and pays the difference, so it doesn't matter who called `collect` or how many collects happened between ticks. |
-| **Yield is simulated** | The reserve pays a fixed 4.5 %. Production: plug a real yield source (DeFindex/Blend vault shares, or a tokenized T-bill) — the contract's NAV becomes the vault's price. Until then the demo says "test money". |
+| **Yield custody is simulated** | Rates are real, but the money isn't invested on testnet. Production: one adapter per strategy (Etherfuse ramp API, Blend pool `submit`), with the NAV read from the asset's price. Until then the demo says "test money". |
+| **Oracle key** | The oracle can only change rates, and only going forward (NAV is checkpointed first). It can't move funds. The Worker rejects rates outside 0–50 % before signing. A compromised oracle could still set 0 % (users lose future yield) or 50 % (the reserve drains faster; `withdraw` then fails with `InsufficientLiquidity` and never takes principal). Production: several feeds plus a max-change-per-update bound. |
+| **Switching into a non-USD bond** | CETES (MXN) and TESOURO (BRL) pay more because of currency risk. The app labels them "FX risk". On testnet the rate is credited in dollars, which overstates real dollar returns. Production: NAV in USD from the bond price × FX rate (Etherfuse returns `token_cost_in_usd`). |
 | **Reserve runs out** (yield owed > reserve) | `withdraw` fails with `InsufficientLiquidity` instead of paying from other users' principal. `collect` caps by liquidity. Production needs reserve monitoring and an oracle-priced real yield asset instead of a linear accrual. |
 | **Rounding** | Shares burned round **up**, shares minted round **down**, so the vault never pays out more than shares are worth. Tests cover full withdrawal after accrual. |
 | **Keeper fee drain** | A keeper skips plans whose payer has zero savings and a Failed last attempt. `collect` is permissionless, so a keeper outage only delays payments, it doesn't block them (the payee can collect). |

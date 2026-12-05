@@ -15,7 +15,10 @@ export type Plan = {
   due: number; late: boolean; receipts: { n: number; due: bigint; paid_at: bigint; amount: bigint; attempts: number }[];
 };
 
+export type Strategy = { name: string; rate_bps: number; nav: bigint };
+
 export type Snap = {
+  strategies?: Strategy[]; choice?: number;
   nav?: bigint | null; apy?: number | null; liquidity?: bigint | null; readAt: number;
   shares?: bigint | null; value?: bigint | null; wallet?: bigint | null; trust?: boolean; claimed?: boolean | null; exists?: boolean;
   out: Plan[]; inc: Plan[];
@@ -61,9 +64,13 @@ export function RindeProvider({ children }: { children: ReactNode }) {
     let live = true;
     (async () => {
       const me = w.address;
-      const [nav, apy, liquidity] = await Promise.all([
-        safeRead<bigint>(M.rinde, "nav"), safeRead<number>(M.rinde, "apy_bps"), safeRead<bigint>(M.rinde, "liquidity"),
+      const [raw, liquidity, ch] = await Promise.all([
+        safeRead<Strategy[]>(M.rinde, "strategies"), safeRead<bigint>(M.rinde, "liquidity"),
+        me ? safeRead<number>(M.rinde, "strategy_of", [v.addr(me)], me) : 0,
       ]);
+      const strategies = (raw ?? []).map((x) => ({ name: String(x.name), rate_bps: Number(x.rate_bps), nav: BigInt(x.nav) }));
+      const choice = Number(ch ?? 0);
+      const nav = strategies[choice]?.nav ?? null, apy = strategies[choice]?.rate_bps ?? null;
       let mine: Partial<Snap> = { out: [], inc: [] };
       if (me) {
         const a = v.addr(me);
@@ -80,7 +87,7 @@ export function RindeProvider({ children }: { children: ReactNode }) {
         const [out, inc] = await Promise.all([plans(outIds), plans(incIds)]);
         mine = { shares: sv?.shares ?? 0n, value: sv?.value ?? 0n, wallet, trust, claimed, exists, out, inc };
       }
-      if (live) { setS({ nav, apy, liquidity, readAt: Date.now(), out: [], inc: [], ...mine }); setLoading(false); }
+      if (live) { setS({ strategies, choice, nav, apy, liquidity, readAt: Date.now(), out: [], inc: [], ...mine }); setLoading(false); }
     })();
     return () => { live = false; };
   }, [w.address, mk, tick]); // eslint-disable-line react-hooks/exhaustive-deps
