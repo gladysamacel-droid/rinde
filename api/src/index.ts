@@ -19,7 +19,8 @@
      Simulated PIX rail: a PIX key containing "falla"/"fail" is rejected by the "bank", which
      triggers an automatic on-chain refund — that's the failed-payment path for the demo.
 
-  3) Rate oracle (every 10 min): writes each strategy's rate with set_rates on every market. GET /rates.
+  3) Yield relayer (every 10 min): pushes real quotes into the yield_feed contract, then calls
+     sync() on every Rinde market so each reads them cross-contract. GET /rates shows the last run.
        Etherfuse USTRY / CETES / TESOURO ← api.etherfuse.com/lookup/tokens/cost (current_basis_points).
          Rate-tracking only: on testnet the investment is simulated (reserve-paid).
        Blend USDC (live) ← computed from the Blend TESTNET pool's own reserve state (utilization, rate
@@ -41,6 +42,7 @@ const RINDE = artifacts.networks.testnet.contracts.rinde.contractId;
 const C = artifacts.networks.testnet.contracts as Record<string, { contractId: string }>;
 const RINDE_USDC = C.rinde_usdc.contractId;
 const RINDE_BLEND = C.rinde_blend.contractId;
+const FEED = C.yield_feed.contractId;
 const MARKETS = [RINDE, RINDE_USDC, RINDE_BLEND];
 const BLEND_POOL = "CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF";
 const BLEND_USDC = "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU";
@@ -62,7 +64,6 @@ type Tx = {
 };
 
 // ---------------- rate oracle ----------------
-type Rate = { name: string; bps: number; source: string };
 
 /** Blend v2 supply APR of the testnet USDC reserve, from the pool's own state (same curve as the pool). */
 async function blendTestnetBps(server: rpc.Server, from: string): Promise<number> {
@@ -79,44 +80,50 @@ async function blendTestnetBps(server: rpc.Server, from: string): Promise<number
   return Math.round(borrow * util * (1 - Number(cfg.bstop_rate) / k) * 10_000);
 }
 
-async function liveRates(server: rpc.Server, from: string): Promise<{ rates: Rate[]; blend_mainnet_bps: number | null }> {
+type YQuote = { key: string; name: string; bps: number; price_usd: number; source: string };
+
+/** Real quotes: Etherfuse's published stablebond rates/prices, and the Blend testnet pool's supply APR. */
+async function liveQuotes(server: rpc.Server, from: string): Promise<{ quotes: YQuote[]; blend_mainnet_bps: number | null }> {
   const [ef, ll, bt] = await Promise.all([
-    fetch("https://api.etherfuse.com/lookup/tokens/cost").then((r) => r.json() as Promise<Record<string, { current_basis_points: number }>>),
+    fetch("https://api.etherfuse.com/lookup/tokens/cost").then((r) => r.json() as Promise<Record<string, { current_basis_points: number; token_cost_in_usd: number }>>),
     fetch("https://yields.llama.fi/pools").then((r) => r.json() as Promise<{ data: { pool: string; apy: number }[] }>).catch(() => null),
     blendTestnetBps(server, from),
   ]);
-  const ef_ = (sym: string, name: string): Rate => ({ name, bps: Math.round(ef[sym].current_basis_points), source: "api.etherfuse.com/lookup/tokens/cost (rate only; investment simulated on testnet)" });
+  const e = (key: string, name: string): YQuote => ({ key, name, bps: Math.round(ef[key].current_basis_points),
+    price_usd: Number(ef[key].token_cost_in_usd), source: "api.etherfuse.com/lookup/tokens/cost" });
   const main = ll?.data.find((p) => p.pool === "ecf788e3-d2ef-4fdd-9ece-8a2d96226ddf")?.apy;
   return {
-    rates: [
-      { name: "Blend USDC", bps: bt, source: `Blend testnet pool ${BLEND_POOL} (live: savings are supplied to it)` },
-      ef_("USTRY", "Etherfuse USTRY"), ef_("CETES", "Etherfuse CETES"), ef_("TESOURO", "Etherfuse TESOURO"),
+    quotes: [
+      { key: "BLEND_USDC", name: "Blend USDC", bps: bt, price_usd: 0, source: `Blend testnet pool ${BLEND_POOL} state` },
+      e("USTRY", "Etherfuse USTRY"), e("CETES", "Etherfuse CETES"), e("TESOURO", "Etherfuse TESOURO"),
     ],
     blend_mainnet_bps: main == null ? null : Math.round(main * 100),
   };
 }
 
+async function invoke(server: rpc.Server, kp: Keypair, id: string, fn: string, args: xdr.ScVal[]) {
+  let tx = new TransactionBuilder(await server.getAccount(kp.publicKey()), { fee: "1000000", networkPassphrase: NET })
+    .addOperation(new Contract(id).call(fn, ...args)).setTimeout(60).build();
+  tx = await server.prepareTransaction(tx);
+  tx.sign(kp);
+  const sent = await server.sendTransaction(tx);
+  await waitTx(server, sent.hash);
+  return sent.hash;
+}
+
+/** Relayer: push the real quotes into yield_feed, then have every Rinde market read them (sync). */
 async function syncRates(env: Env) {
   const server = new rpc.Server(env.RPC_URL);
   const kp = Keypair.fromSecret(env.KEEPER_SECRET);
-  const { rates, blend_mainnet_bps } = await liveRates(server, kp.publicKey());
-  if (rates.some((r) => !Number.isFinite(r.bps) || r.bps < 0 || r.bps > 5000)) throw new Error("rate out of range " + JSON.stringify(rates));
-  const out: Record<string, string> = {};
-  for (const id of MARKETS) {
-    const cur = scValToNative(((await server.simulateTransaction(new TransactionBuilder(new Account(kp.publicKey(), "0"), { fee: "100", networkPassphrase: NET })
-      .addOperation(new Contract(id).call("strategies")).setTimeout(30).build())) as rpc.Api.SimulateTransactionSuccessResponse).result!.retval) as { name: string; rate_bps: number }[];
-    const next = cur.map((c) => rates.find((r) => r.name === c.name)?.bps ?? c.rate_bps);
-    if (cur.every((c, i) => c.rate_bps === next[i])) { out[id] = "unchanged"; continue; }
-    const arg = xdr.ScVal.scvVec(next.map((b) => nativeToScVal(b, { type: "u32" })));
-    let tx = new TransactionBuilder(await server.getAccount(kp.publicKey()), { fee: "1000000", networkPassphrase: NET })
-      .addOperation(new Contract(id).call("set_rates", arg)).setTimeout(60).build();
-    tx = await server.prepareTransaction(tx);
-    tx.sign(kp);
-    const sent = await server.sendTransaction(tx);
-    await waitTx(server, sent.hash);
-    out[id] = sent.hash;
-  }
-  const r = { at: Date.now(), rates, blend_mainnet_bps, txs: out };
+  const { quotes, blend_mainnet_bps } = await liveQuotes(server, kp.publicKey());
+  if (quotes.some((q) => !Number.isFinite(q.bps) || q.bps < 0 || q.bps > 5000)) throw new Error("quote out of range " + JSON.stringify(quotes));
+  const arg = xdr.ScVal.scvVec(quotes.map((q) => xdr.ScVal.scvVec([
+    nativeToScVal(q.key, { type: "symbol" }), nativeToScVal(q.bps, { type: "u32" }),
+    nativeToScVal(BigInt(Math.round(q.price_usd * 1e7)), { type: "i128" }),
+  ])));
+  const txs: Record<string, string> = { yield_feed: await invoke(server, kp, FEED, "push", [arg]) };
+  for (const id of MARKETS) txs[id] = await invoke(server, kp, id, "sync", []);
+  const r = { at: Date.now(), feed: FEED, quotes, blend_mainnet_bps, txs };
   await env.TX.put("rates", JSON.stringify(r));
   return r;
 }

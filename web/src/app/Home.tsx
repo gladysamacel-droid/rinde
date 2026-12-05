@@ -75,7 +75,7 @@ function YieldPicker() {
   const { s, M, act, call, busy } = useRinde();
   const list = s.strategies ?? [];
   if (!list.length) return null;
-  const best = list.reduce((b, x, i) => (x.rate_bps > list[b].rate_bps ? i : b), 0);
+  const best = s.best ?? 0; // chosen on-chain by rinde.best() from the yield_feed quotes
   const pct = (bps: number) => (bps / 100).toLocaleString(loc, { maximumFractionDigits: 2 }) + " %";
   const mine = s.choice ?? 0;
   const hasSavings = (s.shares ?? 0n) > 0n;
@@ -103,7 +103,12 @@ function YieldPicker() {
                 onClick={() => act(t("switch_to", { x: x.name }), call(M.rinde, "switch", [v.addr(w.address!), v.u32(i)]))}>{t("switch")}</Button>}
         </div>
       ))}
-      {mine !== best && hasSavings && <p className="text-[12.5px] rounded-xl bg-butter px-3 py-2">{t("better_hint", { x: list[best].name, r: pct(list[best].rate_bps) })}</p>}
+      {mine !== best && hasSavings && (
+        <div className="rounded-xl bg-butter px-3 py-2 space-y-2">
+          <p className="text-[12.5px]">{t("better_hint", { x: list[best].name, r: pct(list[best].rate_bps) })}</p>
+          <Button size="sm" className="w-full" disabled={busy} onClick={() => act(t("switch_best"), call(M.rinde, "switch_best", [v.addr(w.address!)]))}>{t("switch_best")}</Button>
+        </div>
+      )}
       <p className="text-[11px] text-ink-soft">{t(list.some((x) => x.live) ? "yield_note_blend" : "yield_note")}</p>
     </Card>
   );

@@ -23,9 +23,9 @@ nothing, and when a month is short the payment simply fails, with no record of a
 ## What Rinde does
 
 1. **Save** a dollar stablecoin and **pick where it earns**. The options are **Blend's lending pool**
-   (a real cross-contract integration: the money goes into the pool) or the rate of **Etherfuse
-   stablebonds** (USTRY, CETES, TESOURO; real rate, investment simulated on testnet). One tap
-   (`switch`) moves all your savings without losing value. [What's real and what's simulated](#yield-sources-what-is-real-and-what-is-simulated).
+   (the money really goes into the pool) or **Etherfuse stablebonds** (USTRY, CETES, TESOURO),
+   whose real rate the contract reads from an on-chain feed. On testnet the bond itself is simulated. One tap
+   (`switch`) moves all your savings without losing value. [Two adapters](#yield-two-adapters-behind-one-strategy-interface).
 2. **Schedule installments to a PIX key** (or to any Stellar account): amount, frequency, count.
    Your savings are **not locked**: they keep earning until each due date. The PIX key is never put
    on-chain — the plan stores only `pix:<sha256(key)>`, signed by the payer.
@@ -63,7 +63,11 @@ flowchart LR
     RB[rinde_blend<br/>same WASM on Blend testnet USDC]
   end
   RB -- submit supply / withdraw --> BP[(Blend v2 testnet pool<br/>real lending yield)]
-  K -- set_rates (Etherfuse API rates) --> R
+  EF[(Etherfuse API<br/>stablebond rates)] --> K
+  K -- push quotes --> YF[yield_feed<br/>on-chain quotes]
+  K -- sync() --> R
+  R -. reads rates cross-contract .-> YF
+  RB -. best() / sync() .-> YF
   R -- transfer --> SAC[(TUSD Stellar Asset Contract<br/>classic asset TUSD:G…)]
   F -- transfer --> SAC
   RU -- transfer --> USDC[(Circle USDC SAC)]
@@ -78,37 +82,47 @@ flowchart LR
 | Piece | Where |
 |---|---|
 | `contracts/rinde` | savings in several yield strategies (shares × per-strategy NAV, `switch`, oracle-synced `set_rates`), installment plans, `collect` with Paid / Partial / Failed outcomes, receipts, late flag |
+| `contracts/yield_feed` | on-chain quotes (bps + USD price) per yield source, written by the relayer key and read by Rinde |
 | `contracts/faucet` | 500 TUSD once per address |
 | `api/` | Cloudflare Worker: keeper cron + Abroad-compatible PIX off-ramp ([docs/ABROAD.md](docs/ABROAD.md)) |
 | `web/` | React + TS + shadcn/ui mobile app, es / pt / en, guided demo |
 | `caatinga.config.ts` | contracts, constructor args, `postDeploy` wiring, `postDeployRead` smoke checks |
 
-## Yield sources: what is real and what is simulated
+## Yield: two adapters behind one strategy interface
 
-| Strategy | Where the money is | Where the rate comes from | Status on testnet |
+Every Rinde market holds a list of strategies. Each one has a `key` in the on-chain **`yield_feed`**
+contract and is one of two adapters:
+
+| Adapter | What the contract does | Rate | Status on testnet |
 |---|---|---|---|
-| **Blend USDC** (market `rinde_blend`) | **In the Blend v2 testnet pool** `CCEBVDYM…4HGF`: Rinde calls the pool's `submit` (supply / withdraw) cross-contract | The pool's own `b_rate`. NAV = Rinde's bToken position × b_rate | **Real integration** |
-| Etherfuse USTRY / CETES / TESOURO | In the Rinde contract | Live from `api.etherfuse.com/lookup/tokens/cost` (`current_basis_points`), synced on-chain by the oracle key every 10 min | **Real rate, simulated investment.** Etherfuse's sandbox needs an API key and on-ramp KYC; testnet issuers aren't public. The yield is paid from an admin reserve |
+| **Blend** (`live = true`) | Supplies and withdraws the user's tokens in the **Blend v2 testnet pool** through cross-contract `submit`. NAV = Rinde's bToken position × the pool's `b_rate` | `BLEND_USDC` in `yield_feed`, computed by the relayer from the pool's own state | **Real**: the money is in the pool and earns its interest |
+| **Etherfuse** (`live = false`) | Accrues at the stablebond rate it reads **cross-contract from `yield_feed`** on each `sync()`, checkpointing the NAV first | `USTRY` / `CETES` / `TESOURO` in `yield_feed`, relayed from Etherfuse's published API (`current_basis_points`, plus `token_cost_in_usd` as the price) | **Real rate feed on-chain. On testnet the bond itself is not held: the yield is paid from an admin reserve.** |
 
-- **Blend is real end to end on testnet.**
-  - Deposits, `switch`, `collect` and `withdraw` move tokens into and out of the actual pool.
-  - Interest accrues from real borrowers on that pool. Its testnet supply APR (~15 % today, because testnet utilization is ~90 %) is computed by the Worker from the pool's state. The Blend **mainnet** USDC APY (~2 %, DefiLlama) is shown in `GET /rates` for reference.
-  - Verified on testnet: a 20 USDC deposit gave Rinde a 186.29 bUSDC position. Switch out → position 0; switch back; `collect` paid the payee straight from the pool; `withdraw` left 4 bTokens of dust.
-  - The test USDC comes from Blend's testnet faucet (BLND) swapped on Blend's testnet Comet pool. The app's `faucet_blend` hands out 50.
-- **TUSD and Circle USDC markets** offer only the Etherfuse strategies. Blend's testnet pool holds its own USDC, not ours, so a "Blend" strategy there would be fake. We left it out.
-- The app labels each strategy **"Real · pool Blend testnet"** or **"Real rate · simulated investment"**.
-- **Rounding** always goes against the depositor (shares burned round up, minted round down). Switching moves at most a few stroops.
-- **Production:** Etherfuse becomes an adapter that buys and sells the stablebond through their ramp API. Its NAV is then the bond's USD price (`token_cost_in_usd`), not linear accrual. For Blend, a [DeFindex](https://defindex.io) vault could replace the in-house adapter (see positioning above).
+- **Choosing the best is on-chain.** `best()` reads every quote from `yield_feed` and returns the highest one, skipping quotes older than a day. `switch_best(user)` syncs the rates and moves the user there. `switch(user, i)` moves the user to a specific strategy. Value is preserved; rounding goes against the depositor by a few stroops at most.
+- **Relayer.** It works like a Reflector-style price relayer. Every 10 minutes the `rinde-api` Worker reads Etherfuse's API and the Blend pool, calls `yield_feed.push(...)`, then calls `sync()` on each market. `sync()` is permissionless and can only copy what the feed says; `push` checks the relayer's signature and rejects rates above 50 %. `GET /rates` shows the last run with its tx hashes.
+- **Blend, verified on testnet:**
+  - A 20 USDC deposit gave Rinde a 186.29 bUSDC position.
+  - `switch` emptied the position and refilled it, and `collect` paid the payee straight from the pool.
+  - `withdraw` left 4 bTokens of dust.
+  - The testnet APR (~15 %) is high because testnet utilization is ~90 %. Blend's **mainnet** USDC APY (~2 %, DefiLlama) is reported in `GET /rates` for reference.
+- **Which markets have which adapters:**
+  - **`rinde_blend` (BLEND market)** has the Blend adapter plus the three Etherfuse ones.
+  - **TUSD and Circle USDC** have only Etherfuse, because Blend's testnet pool holds its own USDC.
+  - Test USDC for Blend comes from Blend's testnet faucet (BLND) swapped on its testnet Comet pool. The app's `faucet_blend` gives 50.
+- **Production:**
+  - The Etherfuse adapter would buy and redeem the stablebond through Etherfuse's ramp API (it needs an API key and KYC; there is no public testnet issuer). Its NAV would come from `price_usd` in the feed instead of linear accrual.
+  - The Blend adapter could be replaced by a [DeFindex](https://defindex.io) vault.
 
 ## Testnet deployment
 
 | Contract | ID |
 |---|---|
-| `rinde` (TUSD) | `CDYXLS4EB57EZ5KTJDEMI6Q4QEIYUF6S7QLZ45WKW6EGDV5KMQRGCDMI` |
-| `rinde_usdc` (Circle USDC) | `CACKE7PUO76CSREUAVOQYZOSUT4S7CH5OSY7MWGEE4PEMJ5FT774HKPD` |
-| `rinde_blend` (Blend testnet USDC → Blend pool) | `CAXCPKQYCAV5PQJ6LPZFR2IDH232BZSG2XN724I7DMXT3DMGGONORGS5` |
-| `faucet` | `CDIUILP6PWJJYQLPSVWQA5RDANIYTXLGVBC7AWXPTW5DQ7ZUWKIM6UVT` |
-| `faucet_blend` | `CC64N5S33WGMANGVFJR2RA6X362KKFTKZXRFGSCX6IS46UNTRYTBPMPJ` |
+| `rinde` (TUSD) | `CBZL4OS5Q2HCPAO2STGKJDWQDBVIGNPPPQFJQRC2OBRBH7VOFMUHZBXQ` |
+| `rinde_usdc` (Circle USDC) | `CBB2HQ466VYPK6RUKKXTNJFCPE7RQFBSI2P7JFCE7GWAXVNAVYT6TU3C` |
+| `rinde_blend` (Blend testnet USDC → Blend pool) | `CDBU5ZDKWOPOS2U3KMEXE33KLDZWKUGBR7OVVW5RKC3Z7EMCKEE4NC55` |
+| `yield_feed` (Etherfuse + Blend quotes, relayed) | `CAPU2D6BE5KFOA5OIAXJMEFAQYZTR4YBTCBGJYGO6IUI4C24XR2KCVW7` |
+| `faucet` | `CBFLGY64CQAKHFHJRNZD5KYOXOBMJUP7P2AUQTZVBWMJ4ZQHQ3PZP6NP` |
+| `faucet_blend` | `CBLN4GPDMW3NQFQTMXJJDNNCMVKB3YMHIIY75I64IDCJIZTUPRXVYKFT` |
 | Blend v2 TestnetV2 pool (Blend's) | `CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF` |
 | TUSD SAC (`TUSD:GABSOASP…FK72`) | `CDKXIVW2Y65ABOGHXKXRHNL3HAFWF7FQSS4PP33YWFDYSQBPDQ4N6B5N` |
 | Circle USDC SAC | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
@@ -159,6 +173,6 @@ npm run web                       # app on http://localhost:5175
 ## Tests
 
 ```bash
-cargo test   # 11 tests: yield accrual, strategy switch + oracle rates, Blend live strategy vs a mock pool, due-date gating, partial → failed → late → top-up → completed,
+cargo test   # 13 tests: yield feed, switch_best via the feed, yield accrual, strategy switch + oracle rates, Blend live strategy vs a mock pool, due-date gating, partial → failed → late → top-up → completed,
              # cancel, withdraw to an off-ramp address, liquidity, auth, bad plans, faucet once-only
 ```

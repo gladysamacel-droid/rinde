@@ -18,7 +18,7 @@ export type Plan = {
 export type Strategy = { name: string; rate_bps: number; nav: bigint; live: boolean };
 
 export type Snap = {
-  strategies?: Strategy[]; choice?: number;
+  strategies?: Strategy[]; choice?: number; best?: number;
   nav?: bigint | null; apy?: number | null; liquidity?: bigint | null; readAt: number;
   shares?: bigint | null; value?: bigint | null; wallet?: bigint | null; trust?: boolean; claimed?: boolean | null; exists?: boolean;
   out: Plan[]; inc: Plan[];
@@ -64,9 +64,10 @@ export function RindeProvider({ children }: { children: ReactNode }) {
     let live = true;
     (async () => {
       const me = w.address;
-      const [raw, liquidity, ch] = await Promise.all([
+      const [raw, liquidity, ch, best] = await Promise.all([
         safeRead<Strategy[]>(M.rinde, "strategies"), safeRead<bigint>(M.rinde, "liquidity"),
         me ? safeRead<number>(M.rinde, "strategy_of", [v.addr(me)], me) : 0,
+        safeRead<number>(M.rinde, "best"),
       ]);
       const strategies = (raw ?? []).map((x) => ({ name: String(x.name), rate_bps: Number(x.rate_bps), nav: BigInt(x.nav), live: !!x.live }));
       const choice = Number(ch ?? 0);
@@ -87,7 +88,7 @@ export function RindeProvider({ children }: { children: ReactNode }) {
         const [out, inc] = await Promise.all([plans(outIds), plans(incIds)]);
         mine = { shares: sv?.shares ?? 0n, value: sv?.value ?? 0n, wallet, trust, claimed, exists, out, inc };
       }
-      if (live) { setS({ strategies, choice, nav, apy, liquidity, readAt: Date.now(), out: [], inc: [], ...mine }); setLoading(false); }
+      if (live) { setS({ strategies, choice, best: Number(best ?? 0), nav, apy, liquidity, readAt: Date.now(), out: [], inc: [], ...mine }); setLoading(false); }
     })();
     return () => { live = false; };
   }, [w.address, mk, tick]); // eslint-disable-line react-hooks/exhaustive-deps

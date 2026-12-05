@@ -26,7 +26,9 @@ stellar contract invoke --id "$BUSDC" --source rinde-admin --network testnet -- 
   transfer --from "$(stellar keys address rinde-admin)" --to "$FB" --amount "${BLEND_FAUCET:-9000000000}"
 npx ctg status --network testnet
 # Pay the contracts' 30-day rent up front so the first user isn't charged for it (see docs/COSTS.md).
-for c in rinde rinde_usdc rinde_blend faucet faucet_blend; do
+for c in yield_feed rinde rinde_usdc rinde_blend faucet faucet_blend; do
   ID=$(node -e "console.log(require('./caatinga.artifacts.json').networks.testnet.contracts.$c.contractId)")
   stellar contract extend --id "$ID" --ledgers-to-extend 518400 --source rinde-admin --network testnet
 done
+# Relay the current Etherfuse/Blend quotes into yield_feed and sync every market (needs the Worker deployed).
+curl -fsS -X POST "${RINDE_API:-https://rinde-api.jairoamayac.workers.dev}/rates" >/dev/null && echo "quotes relayed" || echo "deploy the Worker (api/) and POST /rates to relay quotes"

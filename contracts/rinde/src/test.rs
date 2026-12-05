@@ -8,6 +8,7 @@ use soroban_sdk::{
 const U: i128 = 10_000_000; // 1 unit, 7 decimals
 
 struct T<'a> {
+    feed: ::yield_feed::YieldFeedClient<'a>,
     env: Env,
     c: RindeClient<'a>,
     tok: TokenClient<'a>,
@@ -24,8 +25,9 @@ fn setup<'a>() -> T<'a> {
     let admin = Address::generate(&env);
     let sac_id = env.register_stellar_asset_contract_v2(admin.clone()).address();
     let names = soroban_sdk::vec![&env, String::from_str(&env, "Etherfuse TESOURO"), String::from_str(&env, "Blend USDC")];
-    let rates = soroban_sdk::vec![&env, 1276u32, 200u32];
-    let id = env.register(Rinde, (admin.clone(), admin.clone(), sac_id.clone(), names, rates, soroban_sdk::vec![&env, false, false], None::<Address>, 300u64));
+    let feed = feed(&env, &[("TESOURO", 1276), ("BLENDX", 200)]);
+    let keys = soroban_sdk::vec![&env, Symbol::new(&env, "TESOURO"), Symbol::new(&env, "BLENDX")];
+    let id = env.register(Rinde, (admin.clone(), sac_id.clone(), feed.address.clone(), names, keys, soroban_sdk::vec![&env, false, false], None::<Address>, 300u64));
     let c = RindeClient::new(&env, &id);
     let tok = TokenClient::new(&env, &sac_id);
     let sac = StellarAssetClient::new(&env, &sac_id);
@@ -34,7 +36,7 @@ fn setup<'a>() -> T<'a> {
     sac.mint(&payer, &(1_000 * U));
     sac.mint(&admin, &(1_000 * U));
     c.fund_reserve(&admin, &(100 * U));
-    T { env, c, tok, sac, admin, payer, payee }
+    T { env, c, tok, sac, admin, payer, payee, feed }
 }
 
 fn memo(env: &Env) -> String {
@@ -169,8 +171,10 @@ fn switch_strategy_keeps_value_and_changes_rate() {
     let after = t.c.savings(&t.payer).value;
     assert!(before - after <= 1, "switch lost value {before} -> {after}");
     assert_eq!(t.c.apy_bps(&t.payer), 200);
-    // oracle raises Blend to 20 %; past accrual is kept, new rate applies from now
-    t.c.set_rates(&soroban_sdk::vec![&t.env, 1276u32, 2000u32]);
+    // the feed raises source 1 to 20 %; anyone syncs; past accrual is kept, new rate applies from now
+    t.feed.push(&soroban_sdk::vec![&t.env, (Symbol::new(&t.env, "BLENDX"), 2000u32, 0i128)]);
+    assert_eq!(t.c.best(), 1);
+    t.c.sync();
     t.env.ledger().set_timestamp(1_000 + 31_536_000);
     let v = t.c.savings(&t.payer).value;
     assert!(v > after * 109 / 100 && v < after * 111 / 100, "half year at 20 % {after} -> {v}");
@@ -257,7 +261,9 @@ fn blend_live_strategy_supplies_to_pool_and_earns_its_real_rate() {
     let pool = mock_pool::MockPoolClient::new(&env, &pool_id);
     pool.init(&sac_id);
     let names = soroban_sdk::vec![&env, String::from_str(&env, "Blend USDC"), String::from_str(&env, "Etherfuse USTRY")];
-    let id = env.register(Rinde, (admin.clone(), admin.clone(), sac_id.clone(), names, soroban_sdk::vec![&env, 0u32, 355u32],
+    let feed = feed(&env, &[("BLEND_USDC", 1541), ("USTRY", 355)]);
+    let keys = soroban_sdk::vec![&env, Symbol::new(&env, "BLEND_USDC"), Symbol::new(&env, "USTRY")];
+    let id = env.register(Rinde, (admin.clone(), sac_id.clone(), feed.address.clone(), names, keys,
         soroban_sdk::vec![&env, true, false], Some(pool_id.clone()), 300u64));
     let c = RindeClient::new(&env, &id);
     let (u, payee) = (Address::generate(&env), Address::generate(&env));
@@ -294,3 +300,29 @@ fn blend_live_strategy_supplies_to_pool_and_earns_its_real_rate() {
 }
 
 const B: i128 = crate::blend::B_RATE_SCALE;
+
+fn feed<'a>(env: &Env, q: &[(&str, u32)]) -> ::yield_feed::YieldFeedClient<'a> {
+    let id = env.register(::yield_feed::YieldFeed, (Address::generate(env),));
+    let f = ::yield_feed::YieldFeedClient::new(env, &id);
+    let mut v = soroban_sdk::Vec::new(env);
+    for (k, b) in q {
+        v.push_back((Symbol::new(env, k), *b, 0i128));
+    }
+    f.push(&v);
+    f
+}
+
+#[test]
+fn switch_best_reads_feed_cross_contract() {
+    let t = setup();
+    t.c.deposit(&t.payer, &(100 * U));
+    assert_eq!(t.c.strategy_of(&t.payer), 0);
+    assert_eq!(t.c.best(), 0); // TESOURO 12.76 % > 2 %
+    t.feed.push(&soroban_sdk::vec![&t.env, (Symbol::new(&t.env, "BLENDX"), 1500u32, 0i128)]);
+    assert_eq!(t.c.switch_best(&t.payer), 1);
+    assert_eq!(t.c.apy_bps(&t.payer), 1500);
+    // a quote older than a day doesn't count as best
+    t.env.ledger().set_timestamp(1_000 + 2 * 86_400);
+    t.feed.push(&soroban_sdk::vec![&t.env, (Symbol::new(&t.env, "TESOURO"), 1276u32, 0i128)]);
+    assert_eq!(t.c.best(), 0);
+}

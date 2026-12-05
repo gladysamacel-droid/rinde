@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["contracts/rinde", "contracts/faucet"]
+members = ["contracts/rinde", "contracts/faucet", "contracts/yield_feed"]
 
 [workspace.dependencies]
 soroban-sdk = "27.0.6"

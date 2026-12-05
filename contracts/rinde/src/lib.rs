@@ -6,14 +6,31 @@
 //!   * A **live** strategy really supplies the tokens to a Blend v2 lending pool (cross-contract
 //!     `submit`). Its NAV is the contract's Blend position valued at the pool's b_rate, so the yield
 //!     is the pool's real interest.
-//!   * A **rate-tracking** strategy (Etherfuse stablebonds on testnet) accrues at a rate the oracle
-//!     syncs from the real source; that yield is paid from a reserve the admin funds.
+//!   * An **Etherfuse** strategy reads the stablebond's real rate cross-contract from `yield_feed`
+//!     (a relayer pushes Etherfuse's published rate). On testnet the bond itself isn't held: the
+//!     accrual is paid from a reserve the admin funds.
 //! - A payer schedules installments to a payee. Funds are NOT locked: they keep earning in savings
 //!   until each due date, when anyone (a keeper Worker, the payee) calls `collect`.
 //! - `collect` never panics for lack of money: it pays what it can and records the installment as
 //!   Partial (or Failed if nothing), so the attempt is on-chain. A later `collect` retries the rest.
 //! - `withdraw` sends savings to any address — e.g. the user, before an off-ramp to PIX.
 mod blend;
+/// Client for contracts/yield_feed (same types, declared here so the crates build independently).
+mod yield_feed {
+    use soroban_sdk::{contractclient, contracttype, Env, Symbol};
+    #[contracttype]
+    #[derive(Clone, Debug, Eq, PartialEq)]
+    pub struct Quote {
+        pub bps: u32,
+        pub price_usd: i128,
+        pub updated: u64,
+    }
+    #[allow(dead_code)]
+    #[contractclient(name = "Client")]
+    pub trait Feed {
+        fn quote(e: Env, sym: Symbol) -> Quote;
+    }
+}
 use soroban_sdk::{
     auth::{ContractContext, InvokerContractAuthEntry, SubContractInvocation},
     contract, contracterror, contractimpl, contracttype, panic_with_error, symbol_short, token, vec, Address, Env,
@@ -29,7 +46,7 @@ const YEAR: i128 = 31_536_000;
 #[contracttype]
 enum Key {
     Admin,
-    Oracle,
+    Feed,
     Token,
     Strategies,
     Choice(Address),
@@ -100,12 +117,14 @@ pub struct Savings {
 }
 
 /// A yield source. `live`: the tokens are really supplied to the Blend pool and NAV is read from it
-/// (`rate_bps` is then only the oracle's display estimate). Otherwise NAV accrues linearly at
-/// `rate_bps`, synced by the oracle from the real source and checkpointed on each update.
+/// (`rate_bps` is then only the feed's estimate, used to pick the best). Otherwise NAV accrues
+/// linearly at `rate_bps`, read from the yield feed and checkpointed on each sync.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Strategy {
     pub name: String,
+    /// Symbol of this source in the yield feed (e.g. CETES, BLEND_USDC).
+    pub key: Symbol,
     pub rate_bps: u32,
     pub nav: i128,
     pub t: u64,
@@ -297,22 +316,99 @@ fn push_index(env: &Env, k: Key, id: u32) {
     env.storage().persistent().extend_ttl(&k, LOW, BUMP);
 }
 
+fn do_switch(env: &Env, user: Address, to: u32) -> i128 {
+    user.require_auth();
+    if to >= strategies(env).len() {
+        panic_with_error!(env, Error::NoStrategy);
+    }
+    let from = choice(env, &user);
+    if from == to {
+        return shares_of(env, &user);
+    }
+    let have = shares_of(env, &user);
+    let value = value_of(have, nav_of(env, from));
+    let to_nav = nav_of(env, to); // before moving tokens, so the live NAV isn't skewed
+    let minted = value * SCALE / to_nav;
+    let list = strategies(env);
+    let (from_live, to_live) = (list.get(from).unwrap().live, list.get(to).unwrap().live);
+    add_shares(env, from, -have);
+    if from_live && value > 0 {
+        blend_withdraw(env, value, &env.current_contract_address());
+    }
+    if to_live && value > 0 {
+        blend_supply(env, value);
+    }
+    add_shares(env, to, minted);
+    set_shares(env, &user, minted);
+    let k = Key::Choice(user.clone());
+    env.storage().persistent().set(&k, &to);
+    env.storage().persistent().extend_ttl(&k, LOW, BUMP);
+    env.events().publish((symbol_short!("switch"), user), (from, to, value));
+    minted
+}
+
+fn feed(env: &Env) -> yield_feed::Client<'_> {
+    yield_feed::Client::new(env, &inst::<Address>(env, &Key::Feed))
+}
+
+fn sync_rates(env: &Env) -> Vec<u32> {
+    let f = feed(env);
+    let mut v = strategies(env);
+    let now = env.ledger().timestamp();
+    let mut out = Vec::new(env);
+    for i in 0..v.len() {
+        let mut st = v.get(i).unwrap();
+        if let Ok(Ok(q)) = f.try_quote(&st.key) {
+            if !st.live {
+                st.nav = accrued(env, &st);
+                st.t = now;
+            }
+            st.rate_bps = q.bps;
+        }
+        out.push_back(st.rate_bps);
+        v.set(i, st);
+    }
+    env.storage().instance().set(&Key::Strategies, &v);
+    env.storage().instance().extend_ttl(LOW, BUMP);
+    env.events().publish((symbol_short!("rates"),), out.clone());
+    out
+}
+
+fn best_idx(env: &Env) -> u32 {
+    let f = feed(env);
+    let now = env.ledger().timestamp();
+    let v = strategies(env);
+    let (mut best, mut rate) = (0u32, 0u32);
+    for i in 0..v.len() {
+        if let Ok(Ok(q)) = f.try_quote(&v.get(i).unwrap().key) {
+            if now.saturating_sub(q.updated) <= 86_400 && q.bps > rate {
+                best = i;
+                rate = q.bps;
+            }
+        }
+    }
+    best
+}
+
 #[contractimpl]
 impl Rinde {
-    /// `names[i]` earns `rates_bps[i]`; `live[i]` = really supplied to `blend_pool`. Strategy 0 is
-    /// the default for new savers.
+    /// Two adapters behind one strategy interface:
+    /// - `live[i] = true`: **Blend adapter**. The tokens are supplied to `blend_pool`.
+    /// - `live[i] = false`: **Etherfuse adapter**. It accrues at the rate read from `feed` under `keys[i]`.
+    /// Every strategy's current rate comes from `feed` (yield_feed, pushed by a relayer). Strategy 0
+    /// is the default for new savers.
     pub fn __constructor(
         env: Env,
         admin: Address,
-        oracle: Address,
         token: Address,
+        feed: Address,
         names: Vec<String>,
-        rates_bps: Vec<u32>,
+        keys: Vec<Symbol>,
         live: Vec<bool>,
         blend_pool: Option<Address>,
         grace_secs: u64,
     ) {
-        if names.len() == 0 || names.len() != rates_bps.len() || names.len() != live.len() {
+        if names.len() == 0 || names.len() != keys.len() || names.len() != live.len() {
             panic_with_error!(&env, Error::NoStrategy);
         }
         if blend_pool.is_none() && live.contains(true) {
@@ -324,19 +420,21 @@ impl Rinde {
         let now = env.ledger().timestamp();
         let mut v: Vec<Strategy> = Vec::new(&env);
         for i in 0..names.len() {
-            v.push_back(Strategy { name: names.get(i).unwrap(), rate_bps: rates_bps.get(i).unwrap(), nav: SCALE, t: now, shares: 0, live: live.get(i).unwrap() });
+            v.push_back(Strategy { name: names.get(i).unwrap(), key: keys.get(i).unwrap(), rate_bps: 0, nav: SCALE, t: now,
+                shares: 0, live: live.get(i).unwrap() });
         }
         let s = env.storage().instance();
         s.set(&Key::Admin, &admin);
-        s.set(&Key::Oracle, &oracle);
+        s.set(&Key::Feed, &feed);
         s.set(&Key::Token, &token);
         s.set(&Key::Strategies, &v);
         s.set(&Key::Grace, &grace_secs);
         s.set(&Key::NextPlan, &0u32);
+        sync_rates(&env);
     }
 
     pub fn version() -> u32 {
-        3
+        4
     }
 
     /// The Blend pool live strategies supply to, if any.
@@ -344,62 +442,35 @@ impl Rinde {
         env.storage().instance().get(&Key::Pool)
     }
 
+    pub fn feed(env: Env) -> Address {
+        inst(&env, &Key::Feed)
+    }
+
     // ---------- yield strategies ----------
 
-    /// The oracle (the keeper Worker's key) syncs each strategy's rate from its real source. NAV is checkpointed first, so
-    /// the new rate only applies from now on.
-    pub fn set_rates(env: Env, rates_bps: Vec<u32>) {
-        inst::<Address>(&env, &Key::Oracle).require_auth();
-        let mut v = strategies(&env);
-        if rates_bps.len() != v.len() {
-            panic_with_error!(&env, Error::NoStrategy);
-        }
-        let now = env.ledger().timestamp();
-        for i in 0..v.len() {
-            let mut st = v.get(i).unwrap();
-            if !st.live {
-                st.nav = accrued(&env, &st);
-            }
-            st.t = now;
-            st.rate_bps = rates_bps.get(i).unwrap();
-            v.set(i, st);
-        }
-        env.storage().instance().set(&Key::Strategies, &v);
-        env.storage().instance().extend_ttl(LOW, BUMP);
-        env.events().publish((symbol_short!("rates"),), rates_bps);
+    /// Pull every strategy's current rate from the yield feed (cross-contract). Permissionless: it can
+    /// only copy what the feed says. NAVs are checkpointed first, so a new rate applies from now on.
+    pub fn sync(env: Env) -> Vec<u32> {
+        sync_rates(&env)
+    }
+
+    /// Index of the strategy with the highest fresh rate in the feed (quotes older than a day are skipped).
+    pub fn best(env: Env) -> u32 {
+        best_idx(&env)
+    }
+
+    /// Sync rates, then move all of `user`'s savings to the best strategy.
+    pub fn switch_best(env: Env, user: Address) -> u32 {
+        sync_rates(&env);
+        let b = best_idx(&env);
+        do_switch(&env, user, b);
+        b
     }
 
     /// Move all of `user`'s savings to strategy `to` (e.g. whichever earns most right now).
     /// Value is preserved: shares are re-minted at the target's NAV (rounded down).
     pub fn switch(env: Env, user: Address, to: u32) -> i128 {
-        user.require_auth();
-        if to >= strategies(&env).len() {
-            panic_with_error!(&env, Error::NoStrategy);
-        }
-        let from = choice(&env, &user);
-        if from == to {
-            return shares_of(&env, &user);
-        }
-        let have = shares_of(&env, &user);
-        let value = value_of(have, nav_of(&env, from));
-        let to_nav = nav_of(&env, to); // before moving tokens, so the live NAV isn't skewed
-        let minted = value * SCALE / to_nav;
-        let list = strategies(&env);
-        let (from_live, to_live) = (list.get(from).unwrap().live, list.get(to).unwrap().live);
-        add_shares(&env, from, -have);
-        if from_live && value > 0 {
-            blend_withdraw(&env, value, &env.current_contract_address());
-        }
-        if to_live && value > 0 {
-            blend_supply(&env, value);
-        }
-        add_shares(&env, to, minted);
-        set_shares(&env, &user, minted);
-        let k = Key::Choice(user.clone());
-        env.storage().persistent().set(&k, &to);
-        env.storage().persistent().extend_ttl(&k, LOW, BUMP);
-        env.events().publish((symbol_short!("switch"), user), (from, to, value));
-        minted
+        do_switch(&env, user, to)
     }
 
     pub fn strategies(env: Env) -> Vec<Strategy> {
