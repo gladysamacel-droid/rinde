@@ -40,7 +40,7 @@ export function More() {
           </a>
         ))}
         <a href={API} target="_blank" className="flex justify-between opacity-90"><span>keeper + Abroad PIX (Worker)</span><span>↗</span></a>
-        <a href="https://github.com/jairoamayac/rinde" target="_blank" className="flex justify-between pt-1 text-sats"><span>GitHub</span><span>↗</span></a>
+        <a href="https://github.com/gladysamacel-droid/rinde" target="_blank" className="flex justify-between pt-1 text-sats"><span>GitHub</span><span>↗</span></a>
         <p className="opacity-60 pt-1">{M.symbol} · APY {(s.apy ?? 0) / 100} % · liquidez ${num(s.liquidity).toLocaleString()} · {t("testnet")}</p>
       </Card>
     </Screen>

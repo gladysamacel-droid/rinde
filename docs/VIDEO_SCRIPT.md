@@ -1,6 +1,6 @@
 # Demo video script (≤ 3 min)
 
-Record at https://rinde.jairoamayac.workers.dev on a phone-sized window. Start a fresh demo
+Record at https://rinde.rinde-api.workers.dev on a phone-sized window. Start a fresh demo
 (More → log out) so every step runs live. Total ≈ 2:50.
 
 | Time | Screen | Say |

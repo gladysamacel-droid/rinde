@@ -31,4 +31,4 @@ for c in yield_feed rinde rinde_usdc rinde_blend faucet faucet_blend; do
   stellar contract extend --id "$ID" --ledgers-to-extend 518400 --source rinde-admin --network testnet
 done
 # Relay the current Etherfuse/Blend quotes into yield_feed and sync every market (needs the Worker deployed).
-curl -fsS -X POST "${RINDE_API:-https://rinde-api.jairoamayac.workers.dev}/rates" >/dev/null && echo "quotes relayed" || echo "deploy the Worker (api/) and POST /rates to relay quotes"
+curl -fsS -X POST "${RINDE_API:-https://rinde-api.rinde-api.workers.dev}/rates" >/dev/null && echo "quotes relayed" || echo "deploy the Worker (api/) and POST /rates to relay quotes"

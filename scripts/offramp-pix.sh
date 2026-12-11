@@ -10,7 +10,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 WHO=${1:?identity}; AMT=${2:?amount}; KEY=${3:?pix key}
-API=${API:-https://rinde-api.jairoamayac.workers.dev}
+API=${API:-https://rinde-api.rinde-api.workers.dev}
 NET=testnet
 RINDE=$(node -e "console.log(require('./caatinga.artifacts.json').networks.$NET.contracts.rinde.contractId)")
 ISSUER=$(stellar keys address rinde-issuer)

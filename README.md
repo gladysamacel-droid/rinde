@@ -8,8 +8,8 @@ deployed and operated with Caatinga.
 Submission for the Caatinga / GrantFox bounty **Payments & Real-World Assets** ([brief](docs/bounty-payments-rwa.md)).
 Testnet only — no real funds.
 
-- **Live app (no sign-up demo):** https://rinde.jairoamayac.workers.dev
-- **Keeper + Abroad-compatible PIX API:** https://rinde-api.jairoamayac.workers.dev
+- **Live app (no sign-up demo):** https://rinde.rinde-api.workers.dev
+- **Keeper + Abroad-compatible PIX API:** https://rinde-api.rinde-api.workers.dev
 - **Video script:** [docs/VIDEO_SCRIPT.md](docs/VIDEO_SCRIPT.md)
 
 ## The problem

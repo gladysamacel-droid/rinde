@@ -5,7 +5,7 @@ export { S };
 export const NET = S.Networks.TESTNET;
 export const server = new S.rpc.Server("https://soroban-testnet.stellar.org");
 export const HORIZON = "https://horizon-testnet.stellar.org";
-export const API = import.meta.env.VITE_API_URL || "https://rinde-api.jairoamayac.workers.dev";
+export const API = import.meta.env.VITE_API_URL || "https://rinde-api.rinde-api.workers.dev";
 
 // Contract IDs come straight from Caatinga's artifacts: redeploy → the app follows.
 const C = artifacts.networks.testnet.contracts as Record<string, { contractId: string }>;

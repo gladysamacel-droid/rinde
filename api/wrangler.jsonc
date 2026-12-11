@@ -6,7 +6,7 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   "triggers": { "crons": ["* * * * *"] },
-  "kv_namespaces": [{ "binding": "TX", "id": "d6a76c3cd640421598f84ce42f9062f3" }],
+  "kv_namespaces": [{ "binding": "TX", "id": "1e025396b4d0440d81df264febcff150" }],
   "vars": {
     "RPC_URL": "https://soroban-testnet.stellar.org",
     "HORIZON": "https://horizon-testnet.stellar.org",
