@@ -30,7 +30,7 @@ fee_of() { stellar tx fetch fee --hash "$1" --network $NET --output json 2>/dev/
 inv() {
   local label=$1 src=$2 id=$3; shift 4
   local out hash
-  out=$(stellar contract invoke --id "$id" --source "$src" --network $NET -- "$@" 2>&1) || { echo "✖ $label failed:"; echo "$out"; exit 1; }
+  out=$(stellar contract invoke --id "$id" --source "$src" --network $NET -- "$@" 2>&1) || { echo "✖ $label failed:" >&2; echo "$out" >&2; exit 1; }
   hash=$(echo "$out" | grep -oE 'Signing transaction: [0-9a-f]{64}' | tail -1 | awk '{print $3}')
   if [ -n "$hash" ]; then echo "$label,$hash,$(fee_of "$hash")" >> "$CSV"; fi
   echo "$out" | grep -vE '^(ℹ️|🌎|✅|🔗|⚠️)' | tail -1

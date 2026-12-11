@@ -9,17 +9,19 @@ Raw data: [`costs-run.csv`](costs-run.csv) (after the rent prepay) and
 
 ## Deploy (Caatinga)
 
-```
-npx ctg estimate deploy rinde  --network testnet --source rinde-admin
-  Inclusion fee: 100 stroops · Resource fee: 123,209 stroops · Total: 123,309 stroops
-npx ctg estimate deploy faucet --network testnet --source rinde-admin
-  Inclusion fee: 100 stroops · Resource fee: 66,904 stroops  · Total: 67,004 stroops
-```
+`npx ctg estimate deploy <contract> --network testnet --source rinde-admin`, run on 2026-12-11 against
+the current WASM. Values are totals (inclusion + resource fee):
 
-| Contract | `ctg estimate deploy` | XLM | USD |
+| Contract | `ctg estimate deploy` (stroops) | XLM | USD |
 |---|---:|---:|---:|
-| `rinde` (×2: TUSD and Circle USDC) | 123,309 | 0.0123 | $0.0037 |
-| `faucet` | 67,004 | 0.0067 | $0.0020 |
+| `yield_feed` | 62,337 | 0.0062 | $0.0019 |
+| `rinde` (TUSD) | 1,348,783 | 0.1349 | $0.0405 |
+| `rinde_usdc` (Circle USDC) | 1,348,783 | 0.1349 | $0.0405 |
+| `rinde_blend` (Blend USDC; 4 strategies + pool) | 1,693,489 | 0.1693 | $0.0508 |
+| `faucet` / `faucet_blend` | 75,194 | 0.0075 | $0.0023 |
+
+The **rent prepay** right after deploy (`stellar contract extend`, 30 days, every contract) is not in
+`ctg estimate`; see friction log #5 and #17.
 
 `ctg estimate` only covers deploys (and ZK verification) today, so invoke costs below come from the
 real transactions — noted in the [friction log](../FRICTION_LOG.md).
@@ -38,6 +40,19 @@ real transactions — noted in the [friction log](../FRICTION_LOG.md).
 | `rinde.withdraw` | user | 10,410 | 0.0010 | $0.0003 | |
 | TUSD trustline (`change_trust`) | user | 100 | 0.00001 | ~$0 | classic op; also locks 0.5 XLM reserve |
 | Payment + memo to Abroad | user | 100 | 0.00001 | ~$0 | classic op |
+
+### Yield operations (measured by `scripts/yield-e2e.sh` → `costs-yield.csv`)
+
+| Operation | Fee (stroops) | XLM | USD | Notes |
+|---|---:|---:|---:|---|
+| `faucet_blend.claim` | 152,432 – 203,330 | ≤ 0.0203 | ≤ $0.0061 | new "claimed" entry |
+| `rinde_blend.deposit` → Blend adapter | 180,821 – 231,713 | ≤ 0.0232 | ≤ $0.0070 | user's shares entry + `submit` supply into the Blend pool (cross-contract) |
+| `rinde_blend.sync` (reads `yield_feed`) | 5,367 | 0.0005 | $0.0002 | 4 cross-contract `quote` reads |
+| `switch` Blend → Etherfuse | 165,843 – 319,145 | ≤ 0.0319 | ≤ $0.0096 | withdraws from the pool; first time creates the user's choice entry |
+| `switch_best` (sync + best + switch back into the pool) | 11,327 – 19,482 | ≤ 0.0019 | ≤ $0.0006 | |
+| `create_plan` | ~966,500 | 0.0967 | $0.0290 | 3 new entries (plan + indexes) |
+| `withdraw` from the Blend adapter | 17,350 – 17,465 | 0.0017 | $0.0005 | `submit` withdraw straight to the user |
+| `yield_feed.push` (relayer, 4 quotes) | paid by the relayer every 10 min | | | see `GET /rates` tx hashes |
 
 ### A full month of the product, per user
 

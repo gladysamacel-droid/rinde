@@ -12,6 +12,21 @@ Testnet only — no real funds.
 - **Keeper + Abroad-compatible PIX API:** https://rinde-api.rinde-api.workers.dev
 - **Video script:** [docs/VIDEO_SCRIPT.md](docs/VIDEO_SCRIPT.md)
 
+## Bounty checklist
+
+| Requirement | Where |
+|---|---|
+| Stellar asset integrated with Soroban | TUSD (classic asset → SAC), Circle USDC SAC, Blend testnet USDC SAC; all moved by `contracts/rinde` |
+| End-to-end testnet transaction | `scripts/pay-e2e.sh`, `scripts/yield-e2e.sh` (both re-run on 2026-12-11 against the IDs below) |
+| Failed and partial payment states | `collect` → Paid / **Partial** / **Failed**, retries, `is_late`; PIX refund path ([table](#failed-and-partial-states)) |
+| Cost estimates with `ctg estimate` | [docs/COSTS.md](docs/COSTS.md) |
+| Caatinga for deploy and operations | `caatinga.config.ts`, `scripts/deploy.sh` (`ctg build/deploy/wire/status`), [docs/ctg-status-testnet.txt](docs/ctg-status-testnet.txt) |
+| No real funds | testnet only; test assets; PIX payout simulated |
+| Testnet IDs and artifacts | [below](#testnet-deployment), [`caatinga.artifacts.json`](caatinga.artifacts.json) |
+| Compliance and risk | [docs/COMPLIANCE_RISK.md](docs/COMPLIANCE_RISK.md) |
+| Demo video (≤ 3 min) | [docs/demo/rinde-demo.mp4](docs/demo/rinde-demo.mp4) |
+| Caatinga friction log | [FRICTION_LOG.md](FRICTION_LOG.md) (21 items) |
+
 ## The problem
 
 Millions of Venezuelans, Colombians and Bolivians live in or send money to Brazil, and many people
@@ -46,6 +61,7 @@ nothing, and when a month is short the payment simply fails, with no record of a
 | Pledge / Blendlord (HackMeridian) | rental deposits that earn yield | a deposit held in escrow, not recurring rent paid out |
 | DeFindex (live, ~$17.8M TVL per Raven/Scout) | tokenized vaults that route stablecoins to Blend and others | yield only; no scheduled payments, no PIX. Production Rinde should hold a DeFindex vault share instead of its own Blend adapter |
 | Backyard (live) | users build their own stablecoin yield strategy across sources | the same "pick your yield" idea; no payment plans or PIX delivery |
+| Fermah Pay (in development) / Smart Treasury (live) | prepaid billing with scheduled charges / programmable treasury with scheduled operations | B2B; no yielding savings behind the schedule, no partial-payment record, no PIX delivery |
 | Brazil's PIX Automático | recurring PIX debits | from a BRL bank account; no dollar savings, no yield |
 
 Rinde is the recurring **PIX** standing order funded from **yielding dollar savings**, with every
@@ -139,12 +155,13 @@ npm install
 scripts/setup-asset.sh            # identities + TUSD classic asset + its SAC (once)
 scripts/deploy.sh                 # cargo test → ctg build → ctg deploy → ctg wire → stock faucet → prepay rent
 scripts/pay-e2e.sh                # full payment run: faucet, save, 3 installments, PARTIAL, FAILED, top-up, completed, withdraw
+scripts/yield-e2e.sh              # both adapters: deposit into the Blend pool, feed sync, best(), switch, switch_best, collect from the pool
 scripts/offramp-pix.sh <id> 15 ana@exemplo.com.br     # PIX cash-out via the Abroad flow
 scripts/offramp-pix.sh <id> 10 falla@exemplo.com.br   # bank rejects → refunded on-chain
 npm run web                       # app on http://localhost:5175
 ```
 
-`pay-e2e.sh` appends every transaction's real fee to `docs/costs-run.csv`.
+`pay-e2e.sh` / `yield-e2e.sh` append every transaction's real fee to `docs/costs-run.csv` / `docs/costs-yield.csv`.
 
 ## Failed and partial states
 
