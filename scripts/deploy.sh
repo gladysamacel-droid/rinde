@@ -25,6 +25,7 @@ stellar contract invoke --id "$RB" --source rinde-admin --network testnet -- \
 stellar contract invoke --id "$BUSDC" --source rinde-admin --network testnet -- \
   transfer --from "$(stellar keys address rinde-admin)" --to "$FB" --amount "${BLEND_FAUCET:-9000000000}"
 npx ctg status --network testnet
+npx ctg smoke --network testnet --source rinde-admin   # read-only checks from caatinga.config.ts
 # Pay the contracts' 30-day rent up front so the first user isn't charged for it (see docs/COSTS.md).
 for c in yield_feed rinde rinde_usdc rinde_blend faucet faucet_blend; do
   ID=$(node -e "console.log(require('./caatinga.artifacts.json').networks.testnet.contracts.$c.contractId)")

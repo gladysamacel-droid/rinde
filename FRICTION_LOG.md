@@ -22,8 +22,8 @@ text we saw, what it cost us, and how we got around it.
 | Severity | Count | Items |
 |---|---|---|
 | High | 5 | #2 no SAC/asset support, #4 `estimate` can't price invokes, #5 rent charged to the first user, #13 slow full redeploy, #14 partial deploy leaves mixed artifacts |
-| Medium | 7 | #1, #3, #6, #11, #15, #16, #17 |
-| Low | 5 | #7, #12, #18, #19, #20 |
+| Medium | 8 | #1, #3, #6, #11, #15, #16, #17, #22 |
+| Low | 6 | #7, #12, #18, #19, #20, #23 |
 | Positive | 4 | #8, #9, #10, #21 |
 
 ## Log
@@ -64,6 +64,8 @@ text we saw, what it cost us, and how we got around it.
 | 18 | `ctg doctor` false warning | For entries whose name isn't the crate name (`rinde_blend` → crate `rinde`, `faucet_blend` → crate `faucet`) it prints `(not found in contracts/rinde/Cargo.toml)`, even though `path` points at the right crate and the build works | Low | Ignored it. Proposal: resolve the crate from `path`, not from the entry name |
 | 19 | Version and SDK warnings | `doctor` warns `STELLAR_SDK_UNTESTED_VERSION: @stellar/stellar-sdk 17.5.0 is newer than the last-tested 16.0.1`, and that 3.14.2 is out while we pinned 3.14.0. Nothing broke, but there's no changelog link to judge the risk | Low | Kept 3.14.0, which is what the bounty was built against |
 | 20 | `ctg status` BINDINGS column | It always shows `unknown` when no frontend is configured, which reads like an error | Low | — |
+| 22 | **`ctg invoke` hides the transaction hash** | It prints `✔ Invoke complete` and the return value, but not the tx hash or the fee charged. We moved our e2e scripts to `ctg invoke` and could no longer log per-transaction costs | Medium | `scripts/lib-ctg.sh` reads the signer's latest transaction from Horizon after each call, then `stellar tx fetch fee`. Proposal: print the hash (and fee) like the Stellar CLI, or `--json` output |
+| 23 | `ctg invoke` / `ctg read` swallow contract args | `ctg invoke faucet.claim --network testnet --source k --to G…` fails with `error: unknown option '--to'`: Caatinga parses the contract's named args as its own flags. The help says args are "forwarded to Stellar CLI" but doesn't mention the `--` separator | Low (docs) | `ctg invoke faucet.claim --network testnet --source k -- --to G…`. Proposal: document `--`, or stop option parsing after `<target>` |
 
 ### What worked well
 

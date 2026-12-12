@@ -20,12 +20,12 @@ Testnet only — no real funds.
 | End-to-end testnet transaction | `scripts/pay-e2e.sh`, `scripts/yield-e2e.sh` (both re-run on 2026-12-11 against the IDs below) |
 | Failed and partial payment states | `collect` → Paid / **Partial** / **Failed**, retries, `is_late`; PIX refund path ([table](#failed-and-partial-states)) |
 | Cost estimates with `ctg estimate` | [docs/COSTS.md](docs/COSTS.md) |
-| Caatinga for deploy and operations | `caatinga.config.ts`, `scripts/deploy.sh` (`ctg build/deploy/wire/status`), [docs/ctg-status-testnet.txt](docs/ctg-status-testnet.txt) |
+| Caatinga for deploy and operations | Deploy: `caatinga.config.ts`, `scripts/deploy.sh` (`ctg build` → `deploy` → `wire` → `status` → `smoke`). Operations: every call to our contracts in `pay-e2e.sh` / `yield-e2e.sh` goes through `ctg invoke` / `ctg read` ([scripts/lib-ctg.sh](scripts/lib-ctg.sh)); `ctg inspect` checks on-chain WASM vs artifacts. Status: [docs/ctg-status-testnet.txt](docs/ctg-status-testnet.txt) |
 | No real funds | testnet only; test assets; PIX payout simulated |
 | Testnet IDs and artifacts | [below](#testnet-deployment), [`caatinga.artifacts.json`](caatinga.artifacts.json) |
 | Compliance and risk | [docs/COMPLIANCE_RISK.md](docs/COMPLIANCE_RISK.md) |
 | Demo video (≤ 3 min) | [docs/demo/rinde-demo.mp4](docs/demo/rinde-demo.mp4) |
-| Caatinga friction log | [FRICTION_LOG.md](FRICTION_LOG.md) (21 items) |
+| Caatinga friction log | [FRICTION_LOG.md](FRICTION_LOG.md) (23 items) |
 
 ## The problem
 

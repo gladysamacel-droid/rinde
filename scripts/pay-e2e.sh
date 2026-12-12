@@ -24,18 +24,9 @@ U=10000000 # 1 TUSD (7 decimals)
 
 [ -f "$CSV" ] || echo "method,tx,fee,resource_fee,non_refundable,refundable_rent" > "$CSV"
 
-fee_of() { stellar tx fetch fee --hash "$1" --network $NET --output json 2>/dev/null | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const j=JSON.parse(d);console.log(j.charged.fee+','+j.charged.resource_fee+','+j.charged.non_refundable_resource_fee+','+j.charged.refundable_resource_fee)})"; }
 
-# inv <label> <source> <contract> -- args...   → prints the return value, logs the fee
-inv() {
-  local label=$1 src=$2 id=$3; shift 4
-  local out hash
-  out=$(stellar contract invoke --id "$id" --source "$src" --network $NET -- "$@" 2>&1) || { echo "✖ $label failed:" >&2; echo "$out" >&2; exit 1; }
-  hash=$(echo "$out" | grep -oE 'Signing transaction: [0-9a-f]{64}' | tail -1 | awk '{print $3}')
-  if [ -n "$hash" ]; then echo "$label,$hash,$(fee_of "$hash")" >> "$CSV"; fi
-  echo "$out" | grep -vE '^(ℹ️|🌎|✅|🔗|⚠️)' | tail -1
-}
-read_() { stellar contract invoke --id "$RINDE" --source rinde-admin --network $NET --send=no -- "$@" 2>/dev/null; }
+source scripts/lib-ctg.sh
+read_() { rdc "$RINDE" "$@"; }
 
 echo "▸ accounts"
 for k in $PAYER $SHOP; do
@@ -54,10 +45,7 @@ echo "▸ plan #$ID: 3 × 40 TUSD every 20 s"
 # The live keeper Worker may collect the same installment first: NotDue (#7) then just means "already done".
 collect() {
   local out
-  if out=$(stellar contract invoke --id $RINDE --source rinde-admin --network $NET -- collect --id $ID 2>&1); then
-    local h; h=$(echo "$out" | grep -oE 'Signing transaction: [0-9a-f]{64}' | tail -1 | awk '{print $3}')
-    [ -n "$h" ] && echo "rinde.collect,$h,$(fee_of "$h")" >> "$CSV"
-    echo "$out" | tail -1
+  if out=$(inv rinde.collect rinde-admin $RINDE -- collect --id $ID 2>&1); then echo "$out"
   elif echo "$out" | grep -q 'Error(Contract, #7)'; then echo '"(keeper collected it first)"'
   else echo "✖ collect failed:" >&2; echo "$out" >&2; exit 1; fi
 }

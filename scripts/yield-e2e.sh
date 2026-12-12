@@ -21,16 +21,8 @@ TS=$(date +%s); SAVER=yield-saver-$TS; SHOP=yield-shop-$TS
 CSV=docs/costs-yield.csv
 [ -f "$CSV" ] || echo "method,tx,fee,resource_fee,non_refundable,refundable_rent" > "$CSV"
 
-fee_of() { stellar tx fetch fee --hash "$1" --network $NET --output json 2>/dev/null | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const j=JSON.parse(d);console.log(j.charged.fee+','+j.charged.resource_fee+','+j.charged.non_refundable_resource_fee+','+j.charged.refundable_resource_fee)})"; }
-inv() {
-  local label=$1 src=$2 id=$3; shift 4
-  local out hash
-  out=$(stellar contract invoke --id "$id" --source "$src" --network $NET -- "$@" 2>&1) || { echo "✖ $label failed:" >&2; echo "$out" >&2; exit 1; }
-  hash=$(echo "$out" | grep -oE 'Signing transaction: [0-9a-f]{64}' | tail -1 | awk '{print $3}')
-  if [ -n "$hash" ]; then echo "$label,$hash,$(fee_of "$hash")" >> "$CSV"; fi
-  echo "$out" | grep -vE '^(ℹ️|🌎|✅|🔗|⚠️)' | tail -1
-}
-rd() { stellar contract invoke --id "$1" --source rinde-admin --network $NET --send=no -- "${@:2}" 2>/dev/null; }
+source scripts/lib-ctg.sh
+rd() { if [ -n "$(name_of "$1")" ]; then rdc "$@"; else stellar contract invoke --id "$1" --source rinde-admin --network $NET --send=no -- "${@:2}" 2>/dev/null; fi; }
 
 echo "▸ accounts"
 for k in $SAVER $SHOP; do
@@ -59,7 +51,7 @@ R=$(inv rinde_blend.create_plan $SAVER $RB -- create_plan --payer $A --payee $S 
 echo "▸ plan 1 × 5 USDC to shop:        id $R"
 sleep 6
 ID=$(( $(rd $RB plans_count) - 1 ))
-OUT=$(stellar contract invoke --id $RB --source $SAVER --network $NET -- collect --id $ID 2>&1) || { echo "$OUT" | grep -q "#7" && echo "  (keeper already collected)" || { echo "$OUT"; exit 1; }; }
+OUT=$(npx ctg invoke rinde_blend.collect --network $NET --source $SAVER --no-resolve-aliases -- --id $ID 2>&1) || { echo "$OUT" | grep -q "#7" && echo "  (keeper already collected)" || { echo "$OUT"; exit 1; }; }
 echo "▸ collect paid from the pool:     plan $(rd $RB plan --id $ID | python3 -c 'import json,sys; p=json.load(sys.stdin); print(p["status"], "paid", p["total_paid"])')"
 V=$(rd $RB savings --user $A | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')
 echo "▸ withdraw $V:                    $(inv rinde_blend.withdraw_blend $SAVER $RB -- withdraw --user $A --amount $V --to $A)"
