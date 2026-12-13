@@ -1,0 +1,15 @@
+{
+  "name": "rinde-video",
+  "private": true,
+  "type": "module",
+  "description": "Builds docs/demo/rinde-demo.mp4: live app recording + slides + ElevenLabs narration",
+  "scripts": {
+    "vo": "node vo.mjs",
+    "slides": "node slides.mjs",
+    "record": "node record.mjs",
+    "build": "python3 build.py"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.0"
+  }
+}

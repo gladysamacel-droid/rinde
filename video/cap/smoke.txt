@@ -1,0 +1,6 @@
+ℹ Network: testnet (flag)
+✔ rinde.version
+✔ rinde_usdc.version
+✔ rinde_blend.blend_pool
+✔ faucet.amount
+✔ Smoke passed (4 reads)

@@ -1,0 +1,159 @@
+{
+  "voice": {
+    "voice_id": "JBFqnCBsd6RMkjVDRZzb",
+    "model_id": "eleven_multilingual_v2",
+    "speed": 1.0,
+    "stability": 0.5,
+    "similarity_boost": 0.8,
+    "style": 0.15
+  },
+  "scenes": [
+    {
+      "id": "title",
+      "slide": "title",
+      "say": "This is Rinde: recurring PIX payments, funded by dollar savings that keep earning until each due date. Built on Stellar, and deployed and operated with Caatinga."
+    },
+    {
+      "id": "problem",
+      "slide": "problem",
+      "say": "Millions of Venezuelans and Colombians in Brazil save in dollars, but pay rent in reais, over PIX, by hand, every month. The money waiting for the due date earns nothing. And when a month comes up short, the payment just fails."
+    },
+    {
+      "id": "arch",
+      "slide": "arch",
+      "say": "Here's the architecture. One Rinde contract, deployed as three markets: T-USD, Circle USDC, and Blend's USDC. A Cloudflare Worker is the keeper: it calls collect every minute, and relays real yield quotes into an on-chain feed. Every installment lands at an Abroad-compatible off-ramp, and leaves as PIX."
+    },
+    {
+      "id": "start",
+      "slide": "app_start",
+      "clip": [
+        "onboarding",
+        "s2"
+      ],
+      "say": "Now, live on testnet. No sign-up: a wallet is created in the browser, and step one brings five hundred test dollars. T-USD is a classic Stellar asset, moved by Soroban through its Stellar Asset Contract."
+    },
+    {
+      "id": "save",
+      "slide": "app_save",
+      "clip": [
+        "s2",
+        "s3"
+      ],
+      "say": "I save one hundred, and it starts earning right away. The contract reads every rate from the feed, and picks the best one on-chain. One tap moves my savings there."
+    },
+    {
+      "id": "yield",
+      "slide": "yield",
+      "say": "Two adapters sit behind one strategy interface. Blend is live: savings are supplied to Blend's testnet lending pool, and earn its interest. Etherfuse bond rates are relayed into the yield feed; on testnet, the bond itself is simulated, and the app says so."
+    },
+    {
+      "id": "blend",
+      "slide": "app_blend",
+      "clip": [
+        "blend",
+        "blend_end"
+      ],
+      "say": "On the Blend market, my USDC really sits in the pool.",
+      "pieces": [
+        [
+          "blend",
+          "blend_yield",
+          0.45
+        ],
+        [
+          "blend_yield",
+          "blend_end",
+          0.55
+        ]
+      ]
+    },
+    {
+      "id": "plan",
+      "slide": "app_plan",
+      "clip": [
+        "s3",
+        "blend"
+      ],
+      "say": "Now, Ana's rent: three installments of forty dollars to her PIX key, one per minute. Only a hash of the key goes on-chain. I saved just one hundred, so the third one won't fit. On purpose."
+    },
+    {
+      "id": "collect",
+      "slide": "collect",
+      "say": "Nobody presses anything. On each due date, collect pays what it can. The full amount: paid. Some of it: partial. Nothing: failed. It never reverts for lack of funds, so every attempt is recorded, and retried."
+    },
+    {
+      "id": "watch",
+      "slide": "app_watch",
+      "clip": [
+        "watch",
+        "s6"
+      ],
+      "speedup_label": true,
+      "say": "Paid, paid, and the third pays the twenty it can: partial on-chain, and a partial PIX. I top up thirty. The next retry charges only the missing twenty, and the plan completes.",
+      "pieces": [
+        [
+          "watch",
+          "partial+1",
+          4
+        ],
+        [
+          "partial+1",
+          "s5+2",
+          2.5
+        ],
+        [
+          "s5+2",
+          "completed_ui+2",
+          2.5
+        ],
+        [
+          "completed_ui+2",
+          "completed_ui+6",
+          1.5
+        ]
+      ]
+    },
+    {
+      "id": "pix",
+      "slide": "app_pix",
+      "clip": [
+        "s6",
+        "end"
+      ],
+      "say": "Then I cash out the rest, through Abroad's flow: a quote, an order, a withdrawal from savings, and a USDC payment with the order memo. Abroad sends the PIX. If the bank rejects the key, the money is refunded on-chain.",
+      "pieces": [
+        [
+          "s6",
+          "confirm+1",
+          0.55
+        ],
+        [
+          "confirm+1",
+          "end",
+          0.45
+        ]
+      ]
+    },
+    {
+      "id": "caatinga",
+      "slide": "caatinga",
+      "say": "Everything is deployed with Caatinga. C-T-G build, deploy, and wire handle six contracts, their constructor arguments, and their dependencies, from one config file."
+    },
+    {
+      "id": "ops",
+      "slide": "ops",
+      "say": "And operated with it. Status and inspect check the on-chain wasm against our artifacts. Smoke runs read-only checks after every deploy. And every call in our end-to-end scripts goes through C-T-G invoke, and C-T-G read."
+    },
+    {
+      "id": "costs",
+      "slide": "costs",
+      "say": "C-T-G estimate prices each deploy under zero point one seven X-L-M. Measured on-chain, a paid collect costs about zero point zero one five. A full year of monthly rent: about nine cents."
+    },
+    {
+      "id": "close",
+      "slide": "close",
+      "hold": 1.2,
+      "say": "We logged twenty-three Caatinga friction points, each with a repro and a workaround. Rinde: your money earns until the day you pay."
+    }
+  ]
+}

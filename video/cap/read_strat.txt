@@ -1,0 +1,7 @@
+ℹ Network: testnet (flag)
+✔ Read complete
+
+ℹ Contract: rinde_blend
+ℹ Method: strategies
+
+ℹ [{"key":"BLEND_USDC","live":true,"name":"Blend USDC","nav":"1003275430","rate_bps":1740,"shares":"499196352","t":1796484058},{"key":"USTRY","live":false,"name":"Etherfuse USTRY","nav":"1000717051","rate_bps":347,"shares":"0","t":1797124242},{"key":"CETES","live":false,"name":"Etherfuse CETES","nav":"1001082944","rate_bps":534,"shares":"0","t":1797124242},{"key":"TESOURO","live":false,"name":"Etherfuse TESOURO","nav":"1002409406","rate_bps":1186,"shares":"0","t":1797124242}]

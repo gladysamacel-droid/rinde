@@ -1,0 +1,7 @@
+ℹ Network: testnet (flag)
+✔ Read complete
+
+ℹ Contract: rinde_blend
+ℹ Method: best
+
+ℹ 0

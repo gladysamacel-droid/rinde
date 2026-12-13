@@ -24,7 +24,7 @@ Testnet only — no real funds.
 | No real funds | testnet only; test assets; PIX payout simulated |
 | Testnet IDs and artifacts | [below](#testnet-deployment), [`caatinga.artifacts.json`](caatinga.artifacts.json) |
 | Compliance and risk | [docs/COMPLIANCE_RISK.md](docs/COMPLIANCE_RISK.md) |
-| Demo video (≤ 3 min) | [docs/demo/rinde-demo.mp4](docs/demo/rinde-demo.mp4) |
+| Demo video (≤ 3 min) | [docs/demo/rinde-demo.mp4](docs/demo/rinde-demo.mp4): 2:59, narrated, live testnet run + architecture diagrams + the `ctg` commands; rebuilt by [`video/`](video) ([script](docs/VIDEO_SCRIPT.md)) |
 | Caatinga friction log | [FRICTION_LOG.md](FRICTION_LOG.md) (23 items) |
 
 ## The problem

@@ -1,0 +1,10 @@
+ℹ Network: testnet (flag)
+ℹ Inspect: rinde_blend
+ℹ Contract ID: CDBU5ZDKWOPOS2U3KMEXE33KLDZWKUGBR7OVVW5RKC3Z7EMCKEE4NC55
+ℹ Artifact WASM hash: 0b858a298d83fbc633c80e4ceba99ff48f04bd125f7f51818e873950fd0f3275
+ℹ Deployed at: 2026-12-05T15:20:59.009Z
+ℹ History entries: 1
+ℹ On-chain: reachable — Contract interface reachable on network.
+ℹ Local WASM: matches artifact
+ℹ   Local hash: 0b858a298d83fbc633c80e4ceba99ff48f04bd125f7f51818e873950fd0f3275
+ℹ Dependencies: yield_feed

@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rinde demo slides</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=block" rel="stylesheet">
+<style>
+  :root {
+    --bg0: #0d4a35; --bg1: #062118; --ink: #f2fbf6; --soft: rgba(226, 246, 235, .72); --faint: rgba(226, 246, 235, .45);
+    --mint: #3be3a0; --mint2: #1fbf82; --line: rgba(160, 240, 205, .22); --card: rgba(255, 255, 255, .055);
+    --amber: #ffc861; --sky: #8fc7ff; --rose: #ff8f8f;
+    --sans: "Inter", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--bg1); }
+  body { font-family: var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+  .slide { position: absolute; inset: 0; display: none; overflow: hidden;
+    background: radial-gradient(1200px 800px at 18% 0%, var(--bg0), transparent 70%), radial-gradient(900px 700px at 100% 100%, #0a3a2a, transparent 70%), var(--bg1); }
+  .slide.on { display: block; }
+  .mark { position: absolute; left: 90px; top: 58px; font-weight: 800; font-size: 30px; letter-spacing: -.04em; }
+  .mark i, .word i { color: var(--mint); font-style: normal; }
+  .kicker { font-family: var(--mono); font-size: 19px; letter-spacing: .2em; text-transform: uppercase; color: var(--mint); }
+  h1 { font-size: 68px; font-weight: 800; letter-spacing: -.035em; line-height: 1.04; margin-top: 18px; }
+  .lead { font-size: 30px; line-height: 1.42; color: var(--soft); margin-top: 26px; }
+  .head { position: absolute; left: 90px; top: 120px; right: 90px; }
+  .chips { position: absolute; left: 90px; bottom: 64px; display: flex; gap: 10px; }
+  .chip { font-size: 17px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 999px; color: var(--soft); background: rgba(255,255,255,.03); }
+  code, .mono { font-family: var(--mono); }
+
+  /* entrance animations (driven frame by frame by slides.mjs) */
+  .in { opacity: 0; animation: up .7s cubic-bezier(.2,.7,.2,1) var(--d, 0s) both; }
+  .fade { opacity: 0; animation: fadein .6s ease var(--d, 0s) both; }
+  .pop { opacity: 0; animation: pop .55s cubic-bezier(.2,.9,.3,1.2) var(--d, 0s) both; }
+  @keyframes up { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: none; } }
+  @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+  svg .draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw .8s ease var(--d, 0s) forwards, fadein .2s linear var(--d, 0s) both; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+
+  /* diagram nodes */
+  .node { position: absolute; border-radius: 22px; padding: 20px 24px; background: var(--card); border: 1.5px solid var(--line); }
+  .node b { display: block; font-size: 26px; font-weight: 700; letter-spacing: -.02em; }
+  .node span { display: block; font-size: 18.5px; color: var(--soft); margin-top: 6px; line-height: 1.35; }
+  .node .tag { position: absolute; top: -13px; right: 18px; font-family: var(--mono); font-size: 13px; letter-spacing: .08em; padding: 3px 10px; border-radius: 999px; text-transform: uppercase; }
+  .chain { border-color: rgba(59, 227, 160, .55); background: rgba(59, 227, 160, .08); }
+  .chain .tag { background: var(--mint); color: #05281b; }
+  .off { border-color: rgba(143, 199, 255, .45); background: rgba(143, 199, 255, .06); }
+  .off .tag { background: var(--sky); color: #0b2340; }
+  .ext { border-color: rgba(255, 200, 97, .5); background: rgba(255, 200, 97, .06); }
+  .ext .tag { background: var(--amber); color: #3b2800; }
+  .pill { display: inline-block; font-family: var(--mono); font-size: 16px; padding: 4px 11px; border-radius: 999px; background: rgba(59,227,160,.16); color: var(--mint); margin: 10px 6px 0 0; }
+  svg.wires { position: absolute; inset: 0; width: 1920px; height: 1080px; pointer-events: none; overflow: visible; }
+  svg.wires path { fill: none; stroke: rgba(190, 245, 220, .75); stroke-width: 3; }
+  svg.wires path.dash { stroke-dasharray: 9 8; animation: fadein .5s ease var(--d, 0s) both; }
+  .lbl { position: absolute; font-family: var(--mono); font-size: 16.5px; color: var(--mint); background: var(--bg1); padding: 2px 8px; border-radius: 6px; white-space: nowrap; }
+  .legend { position: absolute; font-size: 18px; color: var(--soft); line-height: 2; }
+  .legend i { display: inline-block; width: 16px; height: 16px; border-radius: 5px; margin-right: 12px; vertical-align: -2px; }
+
+  /* app scenes: text left, phone right (composited by build.py) */
+  .app .head { right: auto; width: 900px; top: 300px; }
+  .app h1 { font-size: 76px; }
+  .calls { margin-top: 40px; display: flex; flex-direction: column; gap: 12px; }
+  .call { font-family: var(--mono); font-size: 20px; color: var(--ink); display: flex; gap: 14px; align-items: baseline; }
+  .call em { font-style: normal; color: var(--faint); font-size: 17px; }
+  .call::before { content: "→"; color: var(--mint); }
+  .glow { position: absolute; left: 1160px; top: 40px; width: 660px; height: 1000px; background: radial-gradient(closest-side, rgba(59,227,160,.16), transparent); }
+  .progress { position: absolute; left: 90px; bottom: 120px; width: 560px; height: 3px; background: rgba(255,255,255,.1); border-radius: 3px; }
+  .progress div { height: 100%; background: var(--mint); border-radius: 3px; }
+
+  /* terminal */
+  .term { position: absolute; border-radius: 18px; background: #04150f; border: 1.5px solid rgba(160,240,205,.18); box-shadow: 0 30px 80px rgba(0,0,0,.35); overflow: hidden; }
+  .term .bar { height: 42px; display: flex; align-items: center; gap: 9px; padding: 0 18px; background: rgba(255,255,255,.04); font-family: var(--mono); font-size: 14px; color: var(--faint); }
+  .term .bar i { width: 12px; height: 12px; border-radius: 50%; background: rgba(255,255,255,.18); }
+  .term pre { font-family: var(--mono); font-size: 18px; line-height: 1.55; padding: 18px 24px; color: #cfeee0; white-space: pre; }
+  .term .p { color: var(--mint); }
+  .term .ok { color: var(--mint); }
+  .term .dim { color: var(--faint); }
+  .term .hl { color: var(--amber); }
+
+  table.cost { border-collapse: collapse; font-size: 27px; }
+  table.cost td { padding: 17px 0; border-bottom: 1px solid var(--line); }
+  table.cost td:first-child { padding-right: 80px; width: 70%; }
+  table.cost td.n { text-align: right; font-family: var(--mono); font-weight: 700; padding-left: 40px; }
+  table.cost td.u { text-align: right; font-family: var(--mono); color: var(--soft); padding-left: 40px; }
+  table.cost .src { font-family: var(--mono); font-size: 16px; color: var(--mint); display: block; margin-top: 4px; }
+  table.cost tr.total td { border-bottom: none; font-weight: 700; color: var(--mint); font-size: 31px; }
+
+  .strat { position: absolute; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 20px; padding: 16px 24px; border-radius: 18px; border: 1.5px solid var(--line); background: var(--card); }
+  .strat b { font-size: 24px; }
+  .strat .r { font-family: var(--mono); font-size: 30px; font-weight: 700; }
+  .strat span { grid-column: 1 / -1; font-size: 17px; color: var(--soft); }
+  .strat.best { border-color: var(--mint); background: rgba(59,227,160,.1); }
+  .badge { font-family: var(--mono); font-size: 13px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--mint); color: #05281b; margin-left: 10px; vertical-align: 4px; }
+  .badge.sim { background: rgba(255,255,255,.14); color: var(--soft); }
+</style>
+</head>
+<body>
+
+<!-- 1 · title -->
+<section class="slide" id="title">
+  <div class="head" style="top: 250px">
+    <p class="kicker in">Payments &amp; real-world assets · Stellar</p>
+    <p class="word in" style="--d:.15s; font-size: 190px; font-weight: 800; letter-spacing: -.06em; line-height: 1; margin-top: 30px">rinde<i>.</i></p>
+    <p class="lead in" style="--d:.35s; font-size: 40px; max-width: 1200px">Recurring PIX payments, funded by dollar savings that earn until each due date.</p>
+  </div>
+  <div class="chips in" style="--d:.6s; bottom: 120px"><span class="chip">Stellar SAC</span><span class="chip">Soroban</span><span class="chip">Blend</span><span class="chip">Etherfuse</span><span class="chip">Abroad · PIX</span><span class="chip">Caatinga</span></div>
+</section>
+
+<!-- 2 · problem -->
+<section class="slide" id="problem">
+  <p class="mark">rinde<i>.</i></p>
+  <div class="head" style="top: 200px">
+    <p class="kicker in">The problem</p>
+    <h1 class="in" style="--d:.1s; max-width: 1500px">Savings in dollars.<br>Rent in reais, by hand.</h1>
+  </div>
+  <div style="position:absolute; left:90px; top:560px; display:flex; gap:28px">
+    <div class="node in" style="position:relative; width:540px; --d:.6s"><b>Dollars earn nothing</b><span>The money waiting for the due date sits idle while the family hedges inflation.</span></div>
+    <div class="node in" style="position:relative; width:540px; --d:1.6s"><b>Every month, manual</b><span>Remember, convert at that day's rate, send the PIX by hand.</span></div>
+    <div class="node in" style="position:relative; width:540px; --d:2.6s; border-color: rgba(255,143,143,.5)"><b style="color: var(--rose)">Short month = failed</b><span>No partial payment, no record. Just a missed rent.</span></div>
+  </div>
+</section>
+
+<!-- 3 · architecture -->
+<section class="slide" id="arch">
+  <p class="mark">rinde<i>.</i></p>
+  <div class="head" style="top: 110px"><p class="kicker in">Architecture</p><h1 class="in" style="--d:.1s; font-size: 58px">One contract, three markets, one keeper</h1></div>
+
+  <div class="node ext pop" style="left:80px; top:300px; width:340px; height:120px; --d:2.6s"><em class="tag">external</em><b>Etherfuse API</b><span>stablebond rates</span></div>
+  <div class="node off pop" style="left:560px; top:300px; width:480px; height:120px; --d:1.9s"><em class="tag">off-chain</em><b>Keeper · Cloudflare Worker</b><span>collect() every minute · relays quotes</span></div>
+  <div class="node chain pop" style="left:1180px; top:300px; width:380px; height:120px; --d:2.4s"><em class="tag">soroban</em><b>yield_feed</b><span>on-chain yield quotes</span></div>
+
+  <div class="node off pop" style="left:80px; top:530px; width:340px; height:150px; --d:.9s"><em class="tag">browser</em><b>Your wallet</b><span>demo key · Freighter · Privy</span></div>
+  <div class="node chain pop" style="left:560px; top:505px; width:480px; height:200px; --d:.5s"><em class="tag">soroban</em><b>rinde</b><span>savings shares · plans · collect()</span><span><i class="pill">TUSD</i><i class="pill">Circle USDC</i><i class="pill">Blend USDC</i></span></div>
+  <div class="node ext pop" style="left:1180px; top:530px; width:380px; height:150px; --d:1.4s"><em class="tag">protocol</em><b>Blend v2 pool</b><span>testnet lending · real interest</span></div>
+
+  <div class="node chain pop" style="left:80px; top:810px; width:340px; height:140px; --d:3.2s"><em class="tag">soroban</em><b>Stellar Asset Contracts</b><span>TUSD (classic) · USDC</span></div>
+  <div class="node off pop" style="left:560px; top:810px; width:480px; height:140px; --d:3.9s"><em class="tag">off-ramp</em><b>Abroad</b><span>USDC on Stellar → reais</span></div>
+  <div class="node ext pop" style="left:1180px; top:810px; width:380px; height:140px; --d:4.5s"><em class="tag">simulated</em><b>PIX → bank</b><span>BRL to the payee's key</span></div>
+
+  <svg class="wires" viewBox="0 0 1920 1080">
+    <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="rgba(190,245,220,.9)" stroke="none"/></marker></defs>
+    <path class="draw" pathLength="1" style="--d:1.1s" marker-end="url(#ah)" d="M420 605 H552"/>
+    <path class="draw" pathLength="1" style="--d:1.6s" marker-end="url(#ah)" d="M1040 605 H1172"/>
+    <path class="draw" pathLength="1" style="--d:2.1s" marker-end="url(#ah)" d="M800 420 V497"/>
+    <path class="draw" pathLength="1" style="--d:2.8s" marker-end="url(#ah)" d="M420 360 H552"/>
+    <path class="draw" pathLength="1" style="--d:2.6s" marker-end="url(#ah)" d="M1040 360 H1172"/>
+    <path class="dash" style="--d:2.9s" marker-end="url(#ah)" d="M1370 420 V462 H900 V497"/>
+    <path class="draw" pathLength="1" style="--d:3.4s" marker-end="url(#ah)" d="M560 670 H490 V880 H428"/>
+    <path class="draw" pathLength="1" style="--d:4.1s" marker-end="url(#ah)" d="M800 705 V802"/>
+    <path class="draw" pathLength="1" style="--d:4.6s" marker-end="url(#ah)" d="M1040 880 H1172"/>
+  </svg>
+  <p class="lbl fade" style="left:426px; top:558px; --d:1.2s">deposit · plan</p>
+  <p class="lbl fade" style="left:1050px; top:568px; --d:1.7s">supply</p>
+  <p class="lbl fade" style="left:812px; top:446px; --d:2.2s">collect(id)</p>
+  <p class="lbl fade" style="left:436px; top:323px; --d:2.9s">rates</p>
+  <p class="lbl fade" style="left:1050px; top:323px; --d:2.7s">push</p>
+  <p class="lbl fade" style="left:1050px; top:446px; --d:3s">best() reads quotes</p>
+  <p class="lbl fade" style="left:500px; top:760px; --d:3.5s">transfer</p>
+  <p class="lbl fade" style="left:812px; top:742px; --d:4.2s">installments</p>
+  <p class="lbl fade" style="left:1050px; top:843px; --d:4.7s">PIX in reais</p>
+
+  <div class="legend fade" style="left:1640px; top:540px; --d:5s">
+    <p><i style="background: var(--mint)"></i>Soroban · ctg</p>
+    <p><i style="background: var(--sky)"></i>Off-chain</p>
+    <p><i style="background: var(--amber)"></i>External</p>
+  </div>
+</section>
+
+<!-- app scenes -->
+<section class="slide app" id="app_start"><p class="mark">rinde<i>.</i></p><div class="glow"></div>
+  <div class="head"><p class="kicker in">Step 01 · live on testnet</p><h1 class="in" style="--d:.1s">No sign-up,<br>500 test dollars</h1>
+    <p class="lead in" style="--d:.25s">A testnet wallet is created in the browser. TUSD is a classic Stellar asset, moved by Soroban through its SAC.</p>
+    <div class="calls in" style="--d:.5s"><p class="call">faucet.claim <em>· 500 TUSD</em></p><p class="call">change_trust <em>· classic op</em></p></div></div>
+  <div class="progress"><div style="width: 16%"></div></div></section>
+
+<section class="slide app" id="app_save"><p class="mark">rinde<i>.</i></p><div class="glow"></div>
+  <div class="head"><p class="kicker in">Step 02 · live on testnet</p><h1 class="in" style="--d:.1s">Save, and move<br>to the best rate</h1>
+    <p class="lead in" style="--d:.25s">Savings earn from the first second. The contract compares every quote and picks the best on-chain.</p>
+    <div class="calls in" style="--d:.5s"><p class="call">rinde.deposit</p><p class="call">rinde.switch_best <em>· reads yield_feed</em></p></div></div>
+  <div class="progress"><div style="width: 33%"></div></div></section>
+
+<section class="slide app" id="app_blend"><p class="mark">rinde<i>.</i></p><div class="glow"></div>
+  <div class="head"><p class="kicker in">Blend market · live adapter</p><h1 class="in" style="--d:.1s">Money really<br>in the pool</h1>
+    <div class="calls in" style="--d:.4s"><p class="call">faucet_blend.claim</p><p class="call">rinde_blend.deposit <em>→ pool.submit (supply)</em></p></div></div>
+  <div class="progress"><div style="width: 40%"></div></div></section>
+
+<section class="slide app" id="app_plan"><p class="mark">rinde<i>.</i></p><div class="glow"></div>
+  <div class="head"><p class="kicker in">Step 03 · live on testnet</p><h1 class="in" style="--d:.1s">Rent, on<br>autopilot</h1>
+    <p class="lead in" style="--d:.25s">3 × $40 to a PIX key, one per minute. Only <code>pix:sha256(key)</code> goes on-chain. 100 saved, 120 due.</p>
+    <div class="calls in" style="--d:.5s"><p class="call">rinde.create_plan <em>· payee: Abroad deposit</em></p></div></div>
+  <div class="progress"><div style="width: 50%"></div></div></section>
+
+<section class="slide app" id="app_watch"><p class="mark">rinde<i>.</i></p><div class="glow"></div>
+  <div class="head"><p class="kicker in">Steps 04–05 · live on testnet</p><h1 class="in" style="--d:.1s">Partial,<br>not reverted</h1>
+    <p class="lead in" style="--d:.25s">The keeper collects every minute: Paid · Paid · Partial. A top-up of 30 completes the plan.</p>
+    <div class="calls in" style="--d:.5s"><p class="call">rinde.collect <em>· keeper, event partial</em></p><p class="call">rinde.deposit 30 <em>→ retry pays the remaining 20</em></p></div></div>
+  <div class="progress"><div style="width: 75%"></div></div></section>
+
+<section class="slide app" id="app_pix"><p class="mark">rinde<i>.</i></p><div class="glow"></div>
+  <div class="head"><p class="kicker in">Step 06 · live on testnet</p><h1 class="in" style="--d:.1s">Cash out<br>to PIX</h1>
+    <p class="lead in" style="--d:.25s">Abroad's flow: quote → order → withdraw → USDC payment with memo. A rejected key is refunded on-chain.</p>
+    <div class="calls in" style="--d:.5s"><p class="call">rinde.withdraw</p><p class="call">payment + memo <em>→ Abroad → PIX</em></p></div></div>
+  <div class="progress"><div style="width: 100%"></div></div></section>
+
+<!-- 6 · yield adapters -->
+<section class="slide" id="yield">
+  <p class="mark">rinde<i>.</i></p>
+  <div class="head" style="top: 110px"><p class="kicker in">Yield · two adapters, one interface</p><h1 class="in" style="--d:.1s; font-size: 58px">The best rate, picked on-chain</h1></div>
+
+  <div class="node ext pop" style="left:80px; top:300px; width:400px; height:120px; --d:4.2s"><em class="tag">external</em><b>Etherfuse API</b><span>USTRY · CETES · TESOURO</span></div>
+  <div class="node ext pop" style="left:80px; top:450px; width:400px; height:120px; --d:.6s"><em class="tag">protocol</em><b>Blend pool state</b><span>b_rate · utilization</span></div>
+  <div class="node off pop" style="left:600px; top:350px; width:360px; height:170px; --d:4.8s"><em class="tag">off-chain</em><b>Relayer</b><span>rinde-api Worker · every 10 min · signed push</span></div>
+  <div class="node chain pop" style="left:1080px; top:350px; width:330px; height:170px; --d:5.4s"><em class="tag">soroban</em><b>yield_feed</b><span>bps + USD price · rejects &gt;50% · stale after 1 day</span></div>
+  <div class="node chain pop" style="left:1530px; top:330px; width:320px; height:210px; --d:6s"><em class="tag">soroban</em><b>rinde_blend</b><span class="mono" style="font-size:17px">sync()<br>best()<br>switch_best(user)</span></div>
+
+  <div class="strat best in" style="left:600px; top:640px; width:610px; --d:1.2s"><b>Blend USDC <i class="badge">LIVE</i><i class="badge">BEST</i></b><p class="r">17.40 %</p><span>Supplied to the Blend v2 pool · NAV = bTokens × b_rate</span></div>
+  <div class="strat in" style="left:1240px; top:640px; width:610px; --d:6.6s"><b>Etherfuse TESOURO <i class="badge sim">RATE ONLY</i></b><p class="r">11.86 %</p><span>Real rate from yield_feed · bond simulated on testnet</span></div>
+  <div class="strat in" style="left:600px; top:800px; width:610px; --d:6.9s"><b>Etherfuse CETES <i class="badge sim">RATE ONLY</i></b><p class="r">5.34 %</p><span>Real rate from yield_feed · bond simulated on testnet</span></div>
+  <div class="strat in" style="left:1240px; top:800px; width:610px; --d:7.2s"><b>Etherfuse USTRY <i class="badge sim">RATE ONLY</i></b><p class="r">3.47 %</p><span>Real rate from yield_feed · bond simulated on testnet</span></div>
+  <p class="fade" style="position:absolute; left:80px; top:660px; width:460px; font-size:20px; line-height:1.5; color:var(--soft); --d:7.6s"><code style="color:var(--mint)">ctg read rinde_blend.best</code> → <b style="color:var(--ink)">0</b> (Blend USDC)<br><br>Rates read on-chain with <code style="color:var(--mint)">ctg read rinde_blend.strategies</code>, Dec 12, 2026.</p>
+
+  <svg class="wires" viewBox="0 0 1920 1080">
+    <defs><marker id="ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="rgba(190,245,220,.9)" stroke="none"/></marker></defs>
+    <path class="draw" pathLength="1" style="--d:4.5s" marker-end="url(#ah2)" d="M480 360 H540 V410 H592"/>
+    <path class="draw" pathLength="1" style="--d:4.5s" marker-end="url(#ah2)" d="M480 510 H540 V460 H592"/>
+    <path class="draw" pathLength="1" style="--d:5.1s" marker-end="url(#ah2)" d="M960 435 H1072"/>
+    <path class="draw" pathLength="1" style="--d:5.7s" marker-end="url(#ah2)" d="M1410 435 H1522"/>
+    <path class="draw" pathLength="1" style="--d:6.3s" marker-end="url(#ah2)" d="M1690 540 V600 H905 V632"/>
+  </svg>
+  <p class="lbl fade" style="left:1100px; top:575px; --d:6.4s">one strategy interface</p>
+</section>
+
+<!-- 9 · collect outcomes -->
+<section class="slide" id="collect">
+  <p class="mark">rinde<i>.</i></p>
+  <div class="head" style="top: 110px"><p class="kicker in">Installments · collect() never reverts for lack of funds</p><h1 class="in" style="--d:.1s; font-size: 58px">Paid, Partial or Failed: all on-chain</h1></div>
+
+  <div class="node pop" style="left:80px; top:500px; width:270px; height:130px; --d:.5s"><b>Due date</b><span>next installment reached</span></div>
+  <div class="node chain pop" style="left:440px; top:470px; width:360px; height:190px; --d:1s"><em class="tag">soroban</em><b>collect(id)</b><span>keeper, payee or anyone · pays from the payer's savings</span></div>
+
+  <div class="node pop" style="left:910px; top:290px; width:560px; height:150px; --d:2.6s; border-color: var(--mint)"><b style="color:var(--mint)">Paid</b><span>savings ≥ due · receipt stored · full PIX</span></div>
+  <div class="node pop" style="left:910px; top:475px; width:560px; height:150px; --d:3.6s; border-color: var(--amber)"><b style="color:var(--amber)">Partial</b><span>pays what it can · event <code>partial</code> · partial PIX</span></div>
+  <div class="node pop" style="left:910px; top:660px; width:560px; height:150px; --d:4.6s; border-color: var(--rose)"><b style="color:var(--rose)">Failed</b><span>nothing saved · attempt counted · event <code>failed</code></span></div>
+
+  <div class="node off pop" style="left:1560px; top:540px; width:290px; height:190px; --d:6.2s"><b>Retry</b><span>every minute, charges only the remainder</span></div>
+  <div class="node fade" style="left:1560px; top:780px; width:290px; height:110px; --d:7.2s"><span style="margin:0"><code>is_late(id)</code> after the grace window</span></div>
+
+  <svg class="wires" viewBox="0 0 1920 1080">
+    <defs><marker id="ah3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="rgba(190,245,220,.9)" stroke="none"/></marker></defs>
+    <path class="draw" pathLength="1" style="--d:.8s" marker-end="url(#ah3)" d="M350 565 H432"/>
+    <path class="draw" pathLength="1" style="--d:2.3s" marker-end="url(#ah3)" d="M800 540 H850 V365 H902"/>
+    <path class="draw" pathLength="1" style="--d:3.3s" marker-end="url(#ah3)" d="M800 565 H902"/>
+    <path class="draw" pathLength="1" style="--d:4.3s" marker-end="url(#ah3)" d="M800 590 H850 V735 H902"/>
+    <path class="draw" pathLength="1" style="--d:5.9s" marker-end="url(#ah3)" d="M1470 550 H1515 V600 H1552"/>
+    <path class="draw" pathLength="1" style="--d:5.9s" marker-end="url(#ah3)" d="M1470 735 H1515 V680 H1552"/>
+    <path class="draw" pathLength="1" style="--d:6.6s" marker-end="url(#ah3)" d="M1705 540 V252 H620 V462" />
+    <path class="draw" pathLength="1" style="--d:7s" d="M1705 730 V780" />
+  </svg>
+  <p class="lbl fade" style="left:1180px; top:234px; --d:6.9s">top up → next attempt completes it</p>
+  <p class="fade" style="position:absolute; left:440px; top:690px; width:380px; font-size:19px; line-height:1.5; color:var(--soft); --d:7.4s">The only errors: <code style="color:var(--mint)">NotDue</code>, <code style="color:var(--mint)">NotActive</code>. Every attempt is an event you can audit.</p>
+</section>
+
+<!-- 12 · Caatinga deploy -->
+<section class="slide" id="caatinga">
+  <p class="mark">rinde<i>.</i></p>
+  <div class="head" style="top: 110px"><p class="kicker in">Deployed with Caatinga</p><h1 class="in" style="--d:.1s; font-size: 58px">One config, six contracts</h1></div>
+  <div class="term in" style="left:80px; top:290px; width:900px; height:560px; --d:.4s">
+    <div class="bar"><i></i><i></i><i></i>&nbsp; caatinga.config.ts</div>
+<pre><span class="dim">export default defineConfig({</span>
+  project: <span class="hl">"rinde"</span>,
+  contracts: {
+    yield_feed:   { path: <span class="hl">"./contracts/yield_feed"</span>,
+                    deployArgs: { relayer: ORACLE } },
+    rinde:        { path: <span class="hl">"./contracts/rinde"</span>,
+                    dependsOn: [<span class="hl">"yield_feed"</span>],
+                    deployArgs: { token: TUSD_SAC,
+                      feed: <span class="hl">"${contracts.yield_feed.contractId}"</span> } },
+    rinde_usdc:   { <span class="dim">/* same WASM */</span> token: CIRCLE_USDC },
+    rinde_blend:  { <span class="dim">/* same WASM */</span> token: BLEND_USDC,
+                    blend_pool: BLEND_POOL },
+    faucet, faucet_blend,
+  },
+  postDeploy: [ <span class="dim">/* fund reserve, set rates */</span> ],
+<span class="dim">});</span></pre>
+  </div>
+  <div style="position:absolute; left:1060px; top:290px; width:780px">
+    <div class="node chain in" style="position:relative; --d:1.6s"><b class="mono" style="font-size:28px">ctg build</b><span>3 crates → wasm32v1-none</span></div>
+    <p class="fade" style="--d:2.6s; text-align:center; font-size:34px; color:var(--mint); line-height:1.4">↓</p><div class="node chain in" style="position:relative; --d:3s"><b class="mono" style="font-size:28px">ctg deploy --network testnet</b><span>yield_feed first, its ID injected into three markets</span></div>
+    <p class="fade" style="--d:4.2s; text-align:center; font-size:34px; color:var(--mint); line-height:1.4">↓</p><div class="node chain in" style="position:relative; --d:4.6s"><b class="mono" style="font-size:28px">ctg wire</b><span>postDeploy hooks: reserve, oracle rates</span></div>
+    <p class="fade" style="margin-top:30px; font-size:20px; color:var(--soft); --d:5.6s">All in <code style="color:var(--mint)">scripts/deploy.sh</code> · artifacts in <code style="color:var(--mint)">caatinga.artifacts.json</code>, read by the app and the Worker.</p>
+  </div>
+</section>
+
+<!-- 13 · Caatinga operations (real output) -->
+<section class="slide" id="ops">
+  <p class="mark">rinde<i>.</i></p>
+  <div class="head" style="top: 110px"><p class="kicker in">Operated with Caatinga · real testnet output</p><h1 class="in" style="--d:.1s; font-size: 58px">status · inspect · smoke · invoke · read</h1></div>
+  <div class="term in" style="left:80px; top:300px; width:1000px; height:500px; --d:.3s">
+    <div class="bar"><i></i><i></i><i></i>&nbsp; zsh · caatinga-rwa</div>
+<pre><span class="p">$</span> npx ctg status --network testnet
+<span class="dim">CONTRACT      CONTRACT ID  WASM HASH  DEPLOYED  DEPS</span>
+yield_feed    CAPU2…CVW7   23517fad   <span class="ok">✓</span>         —
+rinde         CBZL4…ZBXQ   0b858a29   <span class="ok">✓</span>         yield_feed
+rinde_usdc    CBB2H…TU3C   0b858a29   <span class="ok">✓</span>         yield_feed
+rinde_blend   CDBU5…NC55   0b858a29   <span class="ok">✓</span>         yield_feed
+faucet_blend  CBLN4…YKFT   36c18146   <span class="ok">✓</span>         —
+faucet        CBFLG…P6NP   36c18146   <span class="ok">✓</span>         —
+
+<span class="p">$</span> npx ctg inspect rinde_blend --network testnet
+On-chain:   <span class="ok">reachable</span>
+Local WASM: <span class="ok">matches artifact</span>  0b858a29…fd0f3275
+Dependencies: yield_feed</pre>
+  </div>
+  <div class="term in" style="left:1120px; top:300px; width:720px; height:500px; --d:2.6s">
+    <div class="bar"><i></i><i></i><i></i>&nbsp; zsh · caatinga-rwa</div>
+<pre style="font-size:17px"><span class="p">$</span> npx ctg smoke --network testnet \
+    --source rinde-admin
+<span class="ok">✔</span> rinde.version
+<span class="ok">✔</span> rinde_usdc.version
+<span class="ok">✔</span> rinde_blend.blend_pool
+<span class="ok">✔</span> faucet.amount
+<span class="ok">✔ Smoke passed (4 reads)</span>
+
+<span class="p">$</span> npx ctg read rinde_blend.best \
+    --network testnet
+<span class="hl">0</span>   <span class="dim"># Blend USDC</span>
+
+<span class="dim"># scripts/lib-ctg.sh — every e2e call</span>
+npx ctg invoke <span class="hl">$name.$method</span> \
+    --network testnet -- <span class="hl">"$@"</span></pre>
+  </div>
+</section>
+
+<!-- 14 · costs -->
+<section class="slide" id="costs">
+  <p class="mark">rinde<i>.</i></p>
+  <div class="head" style="top: 110px"><p class="kicker in">Costs · ctg estimate + measured fees</p><h1 class="in" style="--d:.1s; font-size: 58px">A year of rent for about nine cents</h1></div>
+  <table class="cost in" style="position:absolute; left:90px; top:300px; width:1740px; --d:.4s">
+    <tr class="in" style="--d:.5s"><td>Deploy <code>rinde</code><span class="src">ctg estimate deploy</span></td><td class="n">0.1349 XLM</td><td class="u">$0.041</td></tr>
+    <tr class="in" style="--d:1.2s"><td>Deploy <code>rinde_blend</code> (4 strategies + pool)<span class="src">ctg estimate deploy</span></td><td class="n">0.1693 XLM</td><td class="u">$0.051</td></tr>
+    <tr class="in" style="--d:4.2s"><td>collect · paid (keeper)<span class="src">measured on testnet</span></td><td class="n">0.0149 XLM</td><td class="u">$0.0045</td></tr>
+    <tr class="in" style="--d:5s"><td>collect · partial / failed<span class="src">measured on testnet</span></td><td class="n">≤ 0.0011 XLM</td><td class="u">≤ $0.0003</td></tr>
+    <tr class="in total" style="--d:7.5s"><td>A year of monthly installments, per user</td><td class="n">~0.29 XLM</td><td class="u" style="color:var(--mint)">~$0.09</td></tr>
+  </table>
+  <p class="fade" style="position:absolute; left:90px; bottom:70px; font-size:19px; color:var(--faint); --d:8s">docs/COSTS.md · invoke fees from <code>stellar tx fetch fee</code> (ctg estimate covers deploys only, friction #4)</p>
+</section>
+
+<!-- 15 · close -->
+<section class="slide" id="close">
+  <div class="head" style="top: 260px; width: 900px; right:auto">
+    <p class="kicker in">Caatinga friction log</p>
+    <h1 class="in" style="--d:.1s; font-size: 56px">23 issues, each with repro and workaround</h1>
+    <div class="in" style="--d:.8s; margin-top: 40px; font-size: 25px; line-height: 1.55; color: var(--soft)">
+      <p><b style="color:var(--rose)">High</b> · no SAC / asset support in config · ctg estimate can't price invokes · rent charged to the first user · slow full redeploy · partial deploy leaves mixed artifacts</p>
+      <p style="margin-top:18px"><b style="color:var(--mint)">Worked well</b> · one WASM, many instances · dependsOn + ID injection · ctg smoke / inspect · apps read the artifacts</p>
+    </div>
+  </div>
+  <div style="position:absolute; left:1150px; top:330px">
+    <p class="word in" style="--d:4.6s; font-size: 150px; font-weight: 800; letter-spacing: -.06em; line-height: 1">rinde<i>.</i></p>
+    <p class="in" style="--d:5s; font-size: 30px; margin-top: 30px; color: var(--soft)">Your money earns until the day you pay.</p>
+    <p class="in mono" style="--d:5.4s; font-size: 24px; margin-top: 50px; line-height: 1.8">github.com/gladysamacel-droid/rinde<br>rinde.rinde-api.workers.dev</p>
+    <p class="in" style="--d:5.8s; font-size: 18px; margin-top: 40px; color: var(--faint); max-width: 640px; line-height: 1.5">Testnet only · no real funds · Blend: real integration · Etherfuse: real rates, bond simulated · PIX leg: testnet mirror of Abroad</p>
+  </div>
+</section>
+
+<!-- phone bezel (rendered alone, transparent) -->
+<section class="slide" id="bezel" style="background: transparent">
+  <div style="position:absolute; left:1252px; top:52px; width:470px; height:976px; border-radius:64px; border:18px solid #0c0f0e; box-shadow: 0 0 0 2px #2b3330, 0 40px 90px rgba(0,0,0,.5)"></div>
+</section>
+
+<section class="slide" id="mask" style="background:#000"><div style="position:absolute; left:0; top:0; width:434px; height:940px; border-radius:46px; background:#fff"></div></section>
+
+<script>
+  const id = new URLSearchParams(location.search).get("s") || location.hash.slice(1) || "title";
+  document.getElementById(id).classList.add("on");
+  if (id === "bezel" || id === "mask") document.body.style.background = "transparent", document.documentElement.style.background = "transparent";
+</script>
+</body>
+</html>
